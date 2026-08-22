@@ -113,15 +113,6 @@ backend/venv/bin/pytest tests/ -v
 
 ---
 
-## 🎯 Evaluator 6-Step Demo Pitch Flow
-
-1. **Dashboard**: Open `http://localhost:3001/`. Show total transactions, fraud rate, amount at risk, and AI alerts.
-2. **Model Evaluation**: Open **Model Evaluation** (`/model-evaluation`). Show programmatic metrics on the 15% **held-out test set** (Precision, Recall, Confusion Matrix, FP Cost vs Fraud Loss, Threshold Tradeoff Curve).
-3. **Interactive Detection**: Open **Simulate Payment** (`/simulator`). Select **2. Suspicious High Value** ($4,850 watch, new device, RO). Click **Analyze Transaction Pipeline**. Show the live 5-step execution stepper.
-4. **Deep-Dive & AI Agent**: Show the risk score, signal breakdown (*"8.4x higher than baseline"*), ML feature importances, and AI Investigator report. Click **Ask AI Assistant** for contextual Q&A.
-5. **Human Review**: Navigate to **Review Queue**. Show manual analyst decisioning (`APPROVE` / `BLOCK` / `VERIFY`).
-6. **Audit Trail**: Open **Audit Logs**. Show the immutable compliance log entry.
-
 ---
 
 ## ⚠️ Disclaimer & Honest Limitations
