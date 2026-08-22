@@ -1,0 +1,131 @@
+{
+  "model_version": "v1.0",
+  "dataset_name": "Credit Card Fraud Benchmark (Anonymized Research Set)",
+  "split_policy": "70% Train / 15% Validation / 15% Held-Out Test Set",
+  "held_out_metrics": {
+    "threshold": 0.5,
+    "precision": 100.0,
+    "recall": 23.53,
+    "f1_score": 38.1,
+    "accuracy": 99.42,
+    "false_positive_rate": 0.0,
+    "false_negative_rate": 76.47,
+    "confusion_matrix": {
+      "tp": 4,
+      "fp": 0,
+      "tn": 2233,
+      "fn": 13
+    },
+    "sample_counts": {
+      "total": 2250,
+      "fraud_count": 17,
+      "legitimate_count": 2233
+    },
+    "business_costs": {
+      "avg_legitimate_amount": 101.73,
+      "avg_fraud_amount": 190.93,
+      "estimated_fp_cost": 0.0,
+      "estimated_fn_loss": 2500.19,
+      "prevented_fraud_capital": 745.62,
+      "net_saved_capital": 745.62
+    }
+  },
+  "threshold_curve": [
+    {
+      "threshold": 0.1,
+      "precision": 15.89,
+      "recall": 100.0,
+      "f1_score": 27.42,
+      "false_positives": 90,
+      "false_negatives": 0,
+      "estimated_fp_cost": 9155.74,
+      "estimated_fn_loss": 0.0
+    },
+    {
+      "threshold": 0.2,
+      "precision": 41.94,
+      "recall": 76.47,
+      "f1_score": 54.17,
+      "false_positives": 18,
+      "false_negatives": 4,
+      "estimated_fp_cost": 1831.15,
+      "estimated_fn_loss": 552.78
+    },
+    {
+      "threshold": 0.3,
+      "precision": 76.92,
+      "recall": 58.82,
+      "f1_score": 66.67,
+      "false_positives": 3,
+      "false_negatives": 7,
+      "estimated_fp_cost": 305.19,
+      "estimated_fn_loss": 1507.36
+    },
+    {
+      "threshold": 0.4,
+      "precision": 85.71,
+      "recall": 35.29,
+      "f1_score": 50.0,
+      "false_positives": 1,
+      "false_negatives": 11,
+      "estimated_fp_cost": 101.73,
+      "estimated_fn_loss": 1992.18
+    },
+    {
+      "threshold": 0.5,
+      "precision": 100.0,
+      "recall": 23.53,
+      "f1_score": 38.1,
+      "false_positives": 0,
+      "false_negatives": 13,
+      "estimated_fp_cost": 0.0,
+      "estimated_fn_loss": 2500.19
+    },
+    {
+      "threshold": 0.6,
+      "precision": 100.0,
+      "recall": 11.76,
+      "f1_score": 21.05,
+      "false_positives": 0,
+      "false_negatives": 15,
+      "estimated_fp_cost": 0.0,
+      "estimated_fn_loss": 2773.95
+    },
+    {
+      "threshold": 0.7,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "false_positives": 0,
+      "false_negatives": 17,
+      "estimated_fp_cost": 0.0,
+      "estimated_fn_loss": 3245.81
+    },
+    {
+      "threshold": 0.8,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "false_positives": 0,
+      "false_negatives": 17,
+      "estimated_fp_cost": 0.0,
+      "estimated_fn_loss": 3245.81
+    },
+    {
+      "threshold": 0.9,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "false_positives": 0,
+      "false_negatives": 17,
+      "estimated_fp_cost": 0.0,
+      "estimated_fn_loss": 3245.81
+    }
+  ],
+  "model_limitations": [
+    "Evaluated on a 15% held-out test set strictly untouched during model fitting and hyperparameter tuning.",
+    "Demonstrates realistic class imbalance (0.2% - 0.5% fraud density).",
+    "Business financial impact metrics assume standard merchant chargeback liability and lost customer revenue per false positive.",
+    "Demo sandbox environment; real production deployment requires continuous distribution drift monitoring."
+  ]
+}
