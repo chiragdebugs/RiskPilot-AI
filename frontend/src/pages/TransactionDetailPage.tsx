@@ -6,6 +6,7 @@ import {
 import gsap from 'gsap';
 import type { DetailedInvestigationResponse } from '../types';
 import { RiskLevelBadge, DecisionBadge } from '../components/common/RiskBadge';
+import { getApiUrl } from '../config/api';
 
 export const TransactionDetailPage: React.FC = () => {
   const { transactionId } = useParams<{ transactionId: string }>();
@@ -24,7 +25,7 @@ export const TransactionDetailPage: React.FC = () => {
   useEffect(() => {
     if (!transactionId) return;
     setLoading(true);
-    fetch(`/api/investigations/${transactionId}`)
+    fetch(getApiUrl(`/api/investigations/${transactionId}`))
       .then((res) => res.json())
       .then((resData) => {
         setData(resData);
@@ -53,7 +54,7 @@ export const TransactionDetailPage: React.FC = () => {
     setMessages((prev) => [...prev, { sender: 'user', text: q }]);
     setChatLoading(true);
 
-    fetch(`/api/investigations/${transactionId}/chat`, {
+    fetch(getApiUrl(`/api/investigations/${transactionId}/chat`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ transaction_id: transactionId, question: q }),

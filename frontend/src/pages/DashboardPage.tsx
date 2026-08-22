@@ -8,6 +8,7 @@ import {
 import gsap from 'gsap';
 import type { DashboardStats } from '../types';
 import { DecisionBadge } from '../components/common/RiskBadge';
+import { getApiUrl } from '../config/api';
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -17,7 +18,7 @@ export const DashboardPage: React.FC = () => {
 
   const fetchStats = () => {
     setLoading(true);
-    fetch('/api/dashboard')
+    fetch(getApiUrl('/api/dashboard'))
       .then((res) => res.json())
       .then((data) => {
         setStats(data);

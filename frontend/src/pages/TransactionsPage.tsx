@@ -4,6 +4,7 @@ import { Search, Filter, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-rea
 import gsap from 'gsap';
 import type { Transaction } from '../types';
 import { RiskLevelBadge, DecisionBadge } from '../components/common/RiskBadge';
+import { getApiUrl } from '../config/api';
 
 export const TransactionsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -30,7 +31,7 @@ export const TransactionsPage: React.FC = () => {
     params.set('page', page.toString());
     params.set('limit', '15');
 
-    fetch(`/api/transactions?${params.toString()}`)
+    fetch(getApiUrl(`/api/transactions?${params.toString()}`))
       .then((res) => res.json())
       .then((data) => {
         setTransactions(data.items || []);

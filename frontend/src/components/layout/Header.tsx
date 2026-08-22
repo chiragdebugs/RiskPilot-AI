@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Shield, ArrowRight } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { getApiUrl } from '../../config/api';
 
 export const Header: React.FC = () => {
   const navigate = useNavigate();
   const [llmActive, setLlmActive] = useState<boolean>(false);
 
   useEffect(() => {
-    fetch('/api/health')
+    fetch(getApiUrl('/api/health'))
       .then(res => res.json())
       .then(data => {
         if (data && data.llm_configured) {

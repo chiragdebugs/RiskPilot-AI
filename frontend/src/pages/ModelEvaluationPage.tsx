@@ -6,6 +6,7 @@ import {
 } from 'recharts';
 import gsap from 'gsap';
 import type { ModelEvaluationData } from '../types';
+import { getApiUrl } from '../config/api';
 
 export const ModelEvaluationPage: React.FC = () => {
   const [data, setData] = useState<ModelEvaluationData | null>(null);
@@ -15,7 +16,7 @@ export const ModelEvaluationPage: React.FC = () => {
 
   const fetchEvaluation = () => {
     setLoading(true);
-    fetch('/api/model/evaluation')
+    fetch(getApiUrl('/api/model/evaluation'))
       .then((res) => res.json())
       .then((resData) => {
         setData(resData);

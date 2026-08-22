@@ -4,6 +4,7 @@ import { Search, RefreshCw } from 'lucide-react';
 import gsap from 'gsap';
 import type { AuditLog } from '../types';
 import { DecisionBadge } from '../components/common/RiskBadge';
+import { getApiUrl } from '../config/api';
 
 export const AuditLogsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -17,7 +18,7 @@ export const AuditLogsPage: React.FC = () => {
     const params = new URLSearchParams();
     if (search) params.set('search', search);
 
-    fetch(`/api/audit-logs?${params.toString()}`)
+    fetch(getApiUrl(`/api/audit-logs?${params.toString()}`))
       .then((res) => res.json())
       .then((data) => {
         setLogs(data || []);

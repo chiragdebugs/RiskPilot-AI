@@ -4,6 +4,7 @@ import { RefreshCw, CheckCircle, XCircle, HelpCircle } from 'lucide-react';
 import gsap from 'gsap';
 import type { ReviewQueueItem } from '../types';
 import { DecisionBadge } from '../components/common/RiskBadge';
+import { getApiUrl } from '../config/api';
 
 export const ReviewQueuePage: React.FC = () => {
   const navigate = useNavigate();
@@ -17,7 +18,7 @@ export const ReviewQueuePage: React.FC = () => {
 
   const fetchQueue = () => {
     setLoading(true);
-    fetch('/api/review-queue')
+    fetch(getApiUrl('/api/review-queue'))
       .then((res) => res.json())
       .then((data) => {
         setItems(data || []);
@@ -46,7 +47,7 @@ export const ReviewQueuePage: React.FC = () => {
   const handleSubmitDecision = () => {
     if (!selectedItem) return;
     setSubmitting(true);
-    fetch(`/api/review/${selectedItem.transaction_id}/decision`, {
+    fetch(getApiUrl(`/api/review/${selectedItem.transaction_id}/decision`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

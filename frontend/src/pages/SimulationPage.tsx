@@ -6,6 +6,7 @@ import {
 import gsap from 'gsap';
 import type { DetailedInvestigationResponse, SimulationRequest } from '../types';
 import { RiskLevelBadge, DecisionBadge } from '../components/common/RiskBadge';
+import { getApiUrl } from '../config/api';
 
 export const SimulationPage: React.FC = () => {
   const navigate = useNavigate();
@@ -162,7 +163,7 @@ export const SimulationPage: React.FC = () => {
     setTimeout(() => setStep(5), 800);
 
     try {
-      const response = await fetch('/api/simulate', {
+      const response = await fetch(getApiUrl('/api/simulate'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
