@@ -7,3 +7,10 @@ services:
     buildCommand: pip install -r backend/requirements.txt
     startCommand: cd backend && PYTHONPATH=.. uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
+
+  - type: web
+    name: riskpilot-ai-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
