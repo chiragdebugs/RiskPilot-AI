@@ -200,7 +200,7 @@ export const ModelEvaluationPage: React.FC = () => {
               <span className="font-mono text-[10px] text-[#8B3A2A] uppercase font-bold block">[ IMPACT // FINANCIAL ]</span>
               <h3 className="font-bold text-[#F0ECE1] text-sm font-sans mt-0.5">Estimated Business Loss Analysis</h3>
             </div>
-            <span className="font-mono text-[10px] text-[#4E8752] border border-[#4E8752]/30 px-2 py-0.5">TRACK 02</span>
+            <span className="font-mono text-[10px] text-[#4E8752] border border-[#4E8752]/30 px-2 py-0.5">BENCHMARK EVALUATION</span>
           </div>
 
           <div className="space-y-3 font-mono text-xs">

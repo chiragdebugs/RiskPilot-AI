@@ -197,10 +197,10 @@ export const SimulationPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Pre-Defined Buildathon Pitch Scenarios */}
+      {/* Simulation Scenario Presets */}
       <div className="gsap-fade-up space-y-2">
         <span className="text-[10px] font-bold uppercase tracking-wider text-[#706B63] block">
-          PRE-DEFINED PITCH SCENARIOS
+          SIMULATION SCENARIO PRESETS
         </span>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">

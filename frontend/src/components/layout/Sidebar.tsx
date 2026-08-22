@@ -46,7 +46,7 @@ export const Sidebar: React.FC = () => {
           <span className="text-[#8B3A2A] font-bold">1.0-T2</span>
         </div>
         <p className="text-[#706B63] leading-tight font-sans text-[10px]">
-          Razorpay AI Risk Manager Track 02. Real-time classifier & Gemini agent.
+          Autonomous risk intelligence platform. Real-time classifier & Gemini agent.
         </p>
       </div>
     </aside>
