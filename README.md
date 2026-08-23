@@ -245,7 +245,7 @@ RiskPilot-AI/
 | `POST` | `/api/simulate` | Live transaction simulation inference and execution pipeline stepper |
 | `GET` | `/api/model/evaluation` | Programmatic held-out test set metrics, confusion matrix, threshold curve |
 | `GET` | `/api/review-queue` | Pending analyst review cases |
-| `POST` | `/api/review/{id}/decision` | Analyst manual decision override (`APPROVED`, `BLOCKED`, `VERIFICATION_REQUESTED`) |
+| `POST` | `/api/review-queue/{id}/decision` | Analyst manual decision override (`APPROVED`, `BLOCKED`, `VERIFICATION_REQUESTED`) |
 | `GET` | `/api/audit-logs` | Immutable security audit trail records |
 
 ---

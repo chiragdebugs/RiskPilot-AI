@@ -14,6 +14,7 @@ export const ReviewQueuePage: React.FC = () => {
   const [reviewerDecision, setReviewerDecision] = useState<'APPROVED' | 'BLOCKED' | 'VERIFICATION_REQUESTED'>('APPROVED');
   const [reviewerNotes, setReviewerNotes] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const fetchQueue = () => {
@@ -47,7 +48,8 @@ export const ReviewQueuePage: React.FC = () => {
   const handleSubmitDecision = () => {
     if (!selectedItem) return;
     setSubmitting(true);
-    fetch(getApiUrl(`/api/review/${selectedItem.transaction_id}/decision`), {
+    setSubmitError(null);
+    fetch(getApiUrl(`/api/review-queue/${selectedItem.transaction_id}/decision`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -56,16 +58,24 @@ export const ReviewQueuePage: React.FC = () => {
         reviewer_name: 'Risk Ops Specialist'
       }),
     })
-      .then((res) => res.json())
+      .then(async (res) => {
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.detail || `Request failed with status ${res.status}`);
+        }
+        return res.json();
+      })
       .then(() => {
         setSubmitting(false);
         setSelectedItem(null);
         setReviewerNotes('');
+        setSubmitError(null);
         fetchQueue();
       })
       .catch((err) => {
         console.error('Failed to submit review decision:', err);
         setSubmitting(false);
+        setSubmitError(err.message || 'Failed to submit review decision');
       });
   };
 
@@ -153,7 +163,7 @@ export const ReviewQueuePage: React.FC = () => {
                       <td className="py-2.5 px-3 text-[#706B63] text-[11px]">{item.assigned_to}</td>
                       <td className="py-2.5 px-3 text-right">
                         <button
-                          onClick={() => setSelectedItem(item)}
+                          onClick={() => { setSelectedItem(item); setSubmitError(null); }}
                           className="px-3 py-1 bg-[#8B3A2A] hover:bg-[#A34533] text-white text-[11px] font-bold uppercase transition-colors cursor-pointer"
                         >
                           Review & Decide
@@ -176,8 +186,14 @@ export const ReviewQueuePage: React.FC = () => {
               <h3 className="font-bold text-[#F0ECE1] text-xs">
                 ANALYST DECISION: {selectedItem.transaction_id}
               </h3>
-              <button onClick={() => setSelectedItem(null)} className="text-[#706B63] hover:text-[#C8C4BC]">✕</button>
+              <button onClick={() => { setSelectedItem(null); setSubmitError(null); }} className="text-[#706B63] hover:text-[#C8C4BC]">✕</button>
             </div>
+
+            {submitError && (
+              <div className="p-2.5 bg-[#A84332]/20 border border-[#A84332]/50 text-[#C95340] text-xs font-bold">
+                {submitError}
+              </div>
+            )}
 
             <div className="p-3 bg-[#141414] border border-[#2E2E2E] text-xs space-y-1">
               <p><span className="text-[#706B63]">Amount:</span> <span className="font-bold text-[#F0ECE1]">${selectedItem.transaction?.amount}</span></p>
