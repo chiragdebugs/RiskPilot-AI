@@ -5,11 +5,27 @@
 
 function normalizeApiBaseUrl(rawUrl: unknown): string {
   if (typeof rawUrl !== 'string') return '';
-  const trimmed = rawUrl.trim().replace(/\/$/, '');
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
   if (!trimmed) return '';
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  const isLocalHost = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(trimmed);
-  return `${isLocalHost ? 'http' : 'https'}://${trimmed}`;
+
+  const hasScheme = /^https?:\/\//i.test(trimmed);
+  const schemeMatch = trimmed.match(/^(https?):\/\/(.*)$/i);
+  const protocol = schemeMatch ? schemeMatch[1].toLowerCase() : null;
+  const hostPart = schemeMatch ? schemeMatch[2] : trimmed;
+
+  const isLocalHost = /^(localhost|127\.0\.0\.1)(:\d+)?(\/.*)?$/i.test(hostPart);
+  if (isLocalHost) {
+    return `${protocol || 'http'}://${hostPart}`;
+  }
+
+  // Render Blueprint `fromService.property: host` resolves to an internal single-label slug
+  // (e.g., "riskpilot-ai-backend") rather than its public "<slug>.onrender.com" FQDN.
+  const isBareRenderSlug = !hostPart.includes('.') && !hostPart.includes(':') && !hostPart.includes('/');
+  if (isBareRenderSlug) {
+    return `https://${hostPart}.onrender.com`;
+  }
+
+  return hasScheme ? `${protocol}://${hostPart}` : `https://${hostPart}`;
 }
 
 const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL);

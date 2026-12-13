@@ -31,10 +31,7 @@ services:
     staticPublishPath: dist
     envVars:
       - key: VITE_API_URL
-        fromService:
-          type: web
-          name: riskpilot-ai-backend
-          property: host
+        value: https://riskpilot-ai-backend.onrender.com
     routes:
       - type: rewrite
         source: /*
