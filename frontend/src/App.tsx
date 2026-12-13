@@ -1,41 +1,93 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import { Header } from './components/layout/Header';
-import { Sidebar } from './components/layout/Sidebar';
+import React, { Suspense, lazy } from 'react';
+import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
+import { RefreshCw } from 'lucide-react';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { WorkspaceLayout } from './components/layout/WorkspaceLayout';
 
-import { DashboardPage } from './pages/DashboardPage';
-import { TransactionsPage } from './pages/TransactionsPage';
-import { TransactionDetailPage } from './pages/TransactionDetailPage';
-import { ReviewQueuePage } from './pages/ReviewQueuePage';
-import { AuditLogsPage } from './pages/AuditLogsPage';
-import { SimulationPage } from './pages/SimulationPage';
-import { ModelEvaluationPage } from './pages/ModelEvaluationPage';
+const LandingPage = lazy(() =>
+  import('./pages/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const TransactionsPage = lazy(() =>
+  import('./pages/TransactionsPage').then((m) => ({ default: m.TransactionsPage }))
+);
+const TransactionDetailPage = lazy(() =>
+  import('./pages/TransactionDetailPage').then((m) => ({ default: m.TransactionDetailPage }))
+);
+const ReviewQueuePage = lazy(() =>
+  import('./pages/ReviewQueuePage').then((m) => ({ default: m.ReviewQueuePage }))
+);
+const AuditLogsPage = lazy(() =>
+  import('./pages/AuditLogsPage').then((m) => ({ default: m.AuditLogsPage }))
+);
+const SimulationPage = lazy(() =>
+  import('./pages/SimulationPage').then((m) => ({ default: m.SimulationPage }))
+);
+const ModelEvaluationPage = lazy(() =>
+  import('./pages/ModelEvaluationPage').then((m) => ({ default: m.ModelEvaluationPage }))
+);
+
+const RouteLoadingFallback: React.FC = () => (
+  <div className="min-h-[55vh] flex items-center justify-center font-mono text-xs text-[#5A5E67]">
+    <div className="inline-flex items-center gap-3 px-4 py-2 rounded-full bg-white/85 border border-[rgba(22,24,29,0.09)] shadow-xs">
+      <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#23479E]" />
+      <span>Loading module…</span>
+    </div>
+  </div>
+);
+
+const NotFoundFallback: React.FC = () => (
+  <div className="p-10 max-w-lg mx-auto my-12 rp-surface-elevated text-center space-y-4">
+    <span className="inline-flex px-3 py-1 rounded-full bg-[#C63636]/10 font-mono text-[10px] font-semibold uppercase tracking-widest text-[#C63636]">
+      404 // Route Not Found
+    </span>
+    <h1 className="font-display text-3xl font-semibold text-[#16181D]">
+      Requested Workspace Route Unavailable
+    </h1>
+    <div className="flex justify-center gap-3 pt-2 text-xs font-semibold">
+      <Link to="/" className="rp-pill-secondary px-5 py-2.5">
+        Landing
+      </Link>
+      <Link to="/dashboard" className="rp-pill-primary px-5 py-2.5">
+        Launch Console
+      </Link>
+    </div>
+  </div>
+);
+
+const withWorkspace = (node: React.ReactNode) => (
+  <WorkspaceLayout>
+    <ErrorBoundary>
+      <Suspense fallback={<RouteLoadingFallback />}>{node}</Suspense>
+    </ErrorBoundary>
+  </WorkspaceLayout>
+);
 
 export const App: React.FC = () => {
   return (
     <Router>
-      <div className="min-h-screen bg-[#1A1A1A] text-[#C8C4BC] flex flex-col font-sans relative bg-grid-pattern selection:bg-[#8B3A2A] selection:text-white">
-        {/* Subtle Technical Fixed Vertical Edge Lines */}
-        <div className="fixed inset-y-0 left-4 right-4 sm:left-6 sm:right-6 border-x border-[#2E2E2E]/40 pointer-events-none z-40 hidden md:block" />
-
-        <Header />
-
-        <div className="flex flex-1 relative z-10">
-          <Sidebar />
-
-          <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
-            <Routes>
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/transactions" element={<TransactionsPage />} />
-              <Route path="/investigation/:transactionId" element={<TransactionDetailPage />} />
-              <Route path="/model-evaluation" element={<ModelEvaluationPage />} />
-              <Route path="/review-queue" element={<ReviewQueuePage />} />
-              <Route path="/audit-logs" element={<AuditLogsPage />} />
-              <Route path="/simulator" element={<SimulationPage />} />
-            </Routes>
-          </main>
-        </div>
-      </div>
+      <ErrorBoundary>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <Suspense fallback={<RouteLoadingFallback />}>
+                <LandingPage />
+              </Suspense>
+            }
+          />
+          <Route path="/dashboard" element={withWorkspace(<DashboardPage />)} />
+          <Route path="/transactions" element={withWorkspace(<TransactionsPage />)} />
+          <Route path="/investigation/:transactionId" element={withWorkspace(<TransactionDetailPage />)} />
+          <Route path="/model-evaluation" element={withWorkspace(<ModelEvaluationPage />)} />
+          <Route path="/review-queue" element={withWorkspace(<ReviewQueuePage />)} />
+          <Route path="/audit-logs" element={withWorkspace(<AuditLogsPage />)} />
+          <Route path="/simulator" element={withWorkspace(<SimulationPage />)} />
+          <Route path="*" element={withWorkspace(<NotFoundFallback />)} />
+        </Routes>
+      </ErrorBoundary>
     </Router>
   );
 };

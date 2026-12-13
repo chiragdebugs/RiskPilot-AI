@@ -39,15 +39,17 @@ def evaluate_held_out_test_set():
 
     evaluation_payload = {
         "model_version": "v1.0",
-        "dataset_name": "Credit Card Fraud Benchmark (Anonymized Research Set)",
+        "dataset_name": "Synthetic Credit Card Fraud Benchmark (15,000 Simulated Transactions)",
+        "is_synthetic_benchmark": True,
         "split_policy": "70% Train / 15% Validation / 15% Held-Out Test Set",
         "held_out_metrics": test_metrics,
         "threshold_curve": threshold_curve,
         "model_limitations": [
-            "Evaluated on a 15% held-out test set strictly untouched during model fitting and hyperparameter tuning.",
-            "Demonstrates realistic class imbalance (0.2% - 0.5% fraud density).",
-            "Business financial impact metrics assume standard merchant chargeback liability and lost customer revenue per false positive.",
-            "Demo sandbox environment; real production deployment requires continuous distribution drift monitoring."
+            "SYNTHETIC TRAINING DATA DISCLOSURE: Trained on 15,000 synthetically generated PCA-like transactions (ml/data_loader.py, 0.8% fraud rate) rather than live card-network clearing data.",
+            "Demo-grade classifier only (not production-grade fraud detection); live simulator inputs are mapped to PCA shifts via heuristic rules in ml/inference.py.",
+            "Evaluated on a 15% held-out synthetic test split (2,250 samples: 17 fraud, 2,233 legitimate) untouched during model fitting.",
+            "At the default 0.50 threshold, RandomForest recall is low (23.53%); lowering threshold to 0.30 improves recall (58.82%) at the cost of 3 false positives.",
+            "Business financial impact figures model illustrative merchant chargeback loss vs false-positive friction on the synthetic test split."
         ]
     }
 

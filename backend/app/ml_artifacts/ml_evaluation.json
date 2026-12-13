@@ -1,6 +1,7 @@
 {
   "model_version": "v1.0",
-  "dataset_name": "Credit Card Fraud Benchmark (Anonymized Research Set)",
+  "dataset_name": "Synthetic Credit Card Fraud Benchmark (15,000 Simulated Transactions)",
+  "is_synthetic_benchmark": true,
   "split_policy": "70% Train / 15% Validation / 15% Held-Out Test Set",
   "held_out_metrics": {
     "threshold": 0.5,
@@ -36,96 +37,160 @@
       "precision": 15.89,
       "recall": 100.0,
       "f1_score": 27.42,
+      "accuracy": 96.0,
+      "false_positive_rate": 4.03,
+      "false_negative_rate": 0.0,
+      "true_positives": 17,
       "false_positives": 90,
+      "true_negatives": 2143,
       "false_negatives": 0,
       "estimated_fp_cost": 9155.74,
-      "estimated_fn_loss": 0.0
+      "estimated_fn_loss": 0.0,
+      "prevented_fraud_capital": 3245.81,
+      "net_saved_capital": -5909.93
     },
     {
       "threshold": 0.2,
       "precision": 41.94,
       "recall": 76.47,
       "f1_score": 54.17,
+      "accuracy": 99.02,
+      "false_positive_rate": 0.81,
+      "false_negative_rate": 23.53,
+      "true_positives": 13,
       "false_positives": 18,
+      "true_negatives": 2215,
       "false_negatives": 4,
       "estimated_fp_cost": 1831.15,
-      "estimated_fn_loss": 552.78
+      "estimated_fn_loss": 552.78,
+      "prevented_fraud_capital": 2693.03,
+      "net_saved_capital": 861.88
     },
     {
       "threshold": 0.3,
       "precision": 76.92,
       "recall": 58.82,
       "f1_score": 66.67,
+      "accuracy": 99.56,
+      "false_positive_rate": 0.13,
+      "false_negative_rate": 41.18,
+      "true_positives": 10,
       "false_positives": 3,
+      "true_negatives": 2230,
       "false_negatives": 7,
       "estimated_fp_cost": 305.19,
-      "estimated_fn_loss": 1507.36
+      "estimated_fn_loss": 1507.36,
+      "prevented_fraud_capital": 1738.45,
+      "net_saved_capital": 1433.26
     },
     {
       "threshold": 0.4,
       "precision": 85.71,
       "recall": 35.29,
       "f1_score": 50.0,
+      "accuracy": 99.47,
+      "false_positive_rate": 0.04,
+      "false_negative_rate": 64.71,
+      "true_positives": 6,
       "false_positives": 1,
+      "true_negatives": 2232,
       "false_negatives": 11,
       "estimated_fp_cost": 101.73,
-      "estimated_fn_loss": 1992.18
+      "estimated_fn_loss": 1992.18,
+      "prevented_fraud_capital": 1253.63,
+      "net_saved_capital": 1151.9
     },
     {
       "threshold": 0.5,
       "precision": 100.0,
       "recall": 23.53,
       "f1_score": 38.1,
+      "accuracy": 99.42,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 76.47,
+      "true_positives": 4,
       "false_positives": 0,
+      "true_negatives": 2233,
       "false_negatives": 13,
       "estimated_fp_cost": 0.0,
-      "estimated_fn_loss": 2500.19
+      "estimated_fn_loss": 2500.19,
+      "prevented_fraud_capital": 745.62,
+      "net_saved_capital": 745.62
     },
     {
       "threshold": 0.6,
       "precision": 100.0,
       "recall": 11.76,
       "f1_score": 21.05,
+      "accuracy": 99.33,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 88.24,
+      "true_positives": 2,
       "false_positives": 0,
+      "true_negatives": 2233,
       "false_negatives": 15,
       "estimated_fp_cost": 0.0,
-      "estimated_fn_loss": 2773.95
+      "estimated_fn_loss": 2773.95,
+      "prevented_fraud_capital": 471.86,
+      "net_saved_capital": 471.86
     },
     {
       "threshold": 0.7,
       "precision": 0.0,
       "recall": 0.0,
       "f1_score": 0.0,
+      "accuracy": 99.24,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 100.0,
+      "true_positives": 0,
       "false_positives": 0,
+      "true_negatives": 2233,
       "false_negatives": 17,
       "estimated_fp_cost": 0.0,
-      "estimated_fn_loss": 3245.81
+      "estimated_fn_loss": 3245.81,
+      "prevented_fraud_capital": 0.0,
+      "net_saved_capital": 0.0
     },
     {
       "threshold": 0.8,
       "precision": 0.0,
       "recall": 0.0,
       "f1_score": 0.0,
+      "accuracy": 99.24,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 100.0,
+      "true_positives": 0,
       "false_positives": 0,
+      "true_negatives": 2233,
       "false_negatives": 17,
       "estimated_fp_cost": 0.0,
-      "estimated_fn_loss": 3245.81
+      "estimated_fn_loss": 3245.81,
+      "prevented_fraud_capital": 0.0,
+      "net_saved_capital": 0.0
     },
     {
       "threshold": 0.9,
       "precision": 0.0,
       "recall": 0.0,
       "f1_score": 0.0,
+      "accuracy": 99.24,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 100.0,
+      "true_positives": 0,
       "false_positives": 0,
+      "true_negatives": 2233,
       "false_negatives": 17,
       "estimated_fp_cost": 0.0,
-      "estimated_fn_loss": 3245.81
+      "estimated_fn_loss": 3245.81,
+      "prevented_fraud_capital": 0.0,
+      "net_saved_capital": 0.0
     }
   ],
   "model_limitations": [
-    "Evaluated on a 15% held-out test set strictly untouched during model fitting and hyperparameter tuning.",
-    "Demonstrates realistic class imbalance (0.2% - 0.5% fraud density).",
-    "Business financial impact metrics assume standard merchant chargeback liability and lost customer revenue per false positive.",
-    "Demo sandbox environment; real production deployment requires continuous distribution drift monitoring."
+    "SYNTHETIC TRAINING DATA DISCLOSURE: Trained on 15,000 synthetically generated PCA-like transactions (ml/data_loader.py, 0.8% fraud rate) rather than live card-network clearing data.",
+    "Demo-grade classifier only (not production-grade fraud detection); live simulator inputs are mapped to PCA shifts via heuristic rules in ml/inference.py.",
+    "Evaluated on a 15% held-out synthetic test split (2,250 samples: 17 fraud, 2,233 legitimate) untouched during model fitting.",
+    "At the default 0.50 threshold, RandomForest recall is low (23.53%); lowering threshold to 0.30 improves recall (58.82%) at the cost of 3 false positives.",
+    "Business financial impact figures model illustrative merchant chargeback loss vs false-positive friction on the synthetic test split."
   ]
 }

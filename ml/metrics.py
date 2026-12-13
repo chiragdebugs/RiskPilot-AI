@@ -97,9 +97,16 @@ def compute_threshold_curve(
             "precision": m["precision"],
             "recall": m["recall"],
             "f1_score": m["f1_score"],
+            "accuracy": m["accuracy"],
+            "false_positive_rate": m["false_positive_rate"],
+            "false_negative_rate": m["false_negative_rate"],
+            "true_positives": m["confusion_matrix"]["tp"],
             "false_positives": m["confusion_matrix"]["fp"],
+            "true_negatives": m["confusion_matrix"]["tn"],
             "false_negatives": m["confusion_matrix"]["fn"],
             "estimated_fp_cost": m["business_costs"]["estimated_fp_cost"],
-            "estimated_fn_loss": m["business_costs"]["estimated_fn_loss"]
+            "estimated_fn_loss": m["business_costs"]["estimated_fn_loss"],
+            "prevented_fraud_capital": m["business_costs"]["prevented_fraud_capital"],
+            "net_saved_capital": m["business_costs"]["net_saved_capital"],
         })
     return curve

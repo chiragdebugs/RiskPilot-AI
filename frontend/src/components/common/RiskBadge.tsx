@@ -2,21 +2,41 @@ import React from 'react';
 import type { RiskLevel, Decision } from '../../types';
 
 interface RiskLevelBadgeProps {
-  level: RiskLevel;
+  level: RiskLevel | string;
 }
 
 export const RiskLevelBadge: React.FC<RiskLevelBadgeProps> = ({ level }) => {
   switch (level) {
     case 'LOW':
-      return <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-bold bg-[#4E8752]/10 text-[#4E8752] border border-[#4E8752]/30">LOW RISK</span>;
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-[#157A57]/10 text-[#116346] border border-[#157A57]/25">
+          Low Risk
+        </span>
+      );
     case 'MEDIUM':
-      return <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-bold bg-[#C28E38]/10 text-[#C28E38] border border-[#C28E38]/30">MEDIUM RISK</span>;
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-[#B46914]/12 text-[#8E510C] border border-[#B46914]/30">
+          Medium
+        </span>
+      );
     case 'HIGH':
-      return <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-bold bg-[#A84332]/10 text-[#A84332] border border-[#A84332]/30">HIGH RISK</span>;
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-[#C63636]/10 text-[#A82828] border border-[#C63636]/28">
+          High Risk
+        </span>
+      );
     case 'CRITICAL':
-      return <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-bold bg-[#D94132]/15 text-[#D94132] border border-[#D94132]/40">CRITICAL RISK</span>;
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-[#16181D] text-[#F6F4F0] border border-[#C63636]/60 shadow-xs">
+          Critical
+        </span>
+      );
     default:
-      return <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-bold bg-[#242424] text-[#C8C4BC] border border-[#3A3A3A]">{level}</span>;
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-[#F1EEE8] text-[#5A5E67] border border-[rgba(22,24,29,0.12)]">
+          {level}
+        </span>
+      );
   }
 };
 
@@ -28,14 +48,34 @@ export const DecisionBadge: React.FC<DecisionBadgeProps> = ({ decision }) => {
   switch (decision) {
     case 'APPROVE':
     case 'APPROVED':
-      return <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-bold bg-[#4E8752]/15 text-[#62A867] border border-[#4E8752]/30">APPROVE</span>;
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-[#157A57]/12 text-[#0F5D42] border border-[#157A57]/25">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#157A57]" />
+          Approve
+        </span>
+      );
     case 'REVIEW':
     case 'PENDING':
-      return <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-bold bg-[#C28E38]/15 text-[#E0A84D] border border-[#C28E38]/30">MANUAL REVIEW</span>;
+    case 'VERIFICATION_REQUESTED':
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-[#B46914]/14 text-[#8C500B] border border-[#B46914]/30">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#B46914]" />
+          {decision === 'VERIFICATION_REQUESTED' ? 'MFA Verify' : 'Review'}
+        </span>
+      );
     case 'BLOCK':
     case 'BLOCKED':
-      return <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-bold bg-[#A84332]/15 text-[#C95340] border border-[#A84332]/30">BLOCK</span>;
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-[#C63636] text-[#F6F4F0] shadow-xs">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#F6F4F0]" />
+          Block
+        </span>
+      );
     default:
-      return <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-bold bg-[#242424] text-[#C8C4BC] border border-[#3A3A3A]">{decision}</span>;
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-[#F1EEE8] text-[#5A5E67] border border-[rgba(22,24,29,0.12)]">
+          {decision}
+        </span>
+      );
   }
 };

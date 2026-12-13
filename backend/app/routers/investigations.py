@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from app.config import settings
 from app.db.database import get_db
+from app.security import rate_limit
 from app.db.models import Transaction, Customer, Investigation, RiskAssessment
 from app.schemas.schemas import (
     DetailedInvestigationResponse, TransactionResponse, RiskSignalSchema,
@@ -8,6 +10,7 @@ from app.schemas.schemas import (
 )
 from app.services.ai_investigator import AIInvestigator
 from app.services.chat_service import ChatService
+from app.services.transaction_pipeline import compute_score_breakdown_from_stored
 
 router = APIRouter(prefix="/api/investigations", tags=["Investigations"])
 ai_investigator = AIInvestigator()
@@ -47,14 +50,10 @@ async def get_investigation(transaction_id: str, db: Session = Depends(get_db)):
     assessment = tx.assessment
     ml_score = assessment.ml_anomaly_score if assessment else tx.risk_score
     ml_features = assessment.ml_feature_importances if assessment and assessment.ml_feature_importances else {
-        "multiplier": 35.0,
-        "velocity_last_24h": 25.0,
-        "failed_attempts_24h": 20.0,
-        "is_new_device": 10.0,
-        "is_proxy_ip": 10.0
+        "Baseline Legitimate Profile (No Elevated Shifts)": 100.0
     }
 
-    # Get or generate Investigation
+    # Get or generate Investigation (and persist if generated on the fly)
     inv_model = tx.investigation
     if inv_model:
         investigation_schema = InvestigationSchema(
@@ -68,7 +67,6 @@ async def get_investigation(transaction_id: str, db: Session = Depends(get_db)):
             is_fallback=inv_model.is_fallback
         )
     else:
-        # Re-generate investigation on the fly if missing
         tx_dict = {
             "transaction_id": tx.transaction_id,
             "amount": tx.amount,
@@ -94,6 +92,18 @@ async def get_investigation(transaction_id: str, db: Session = Depends(get_db)):
             tx_dict, cust_dict, tx.risk_score, tx.risk_level, tx.decision,
             tx.confidence, signals, rules, ml_score, ml_features
         )
+        db.add(Investigation(
+            transaction_id=tx.transaction_id,
+            summary=investigation_schema.summary,
+            risk_level=investigation_schema.risk_level,
+            recommended_action=investigation_schema.recommended_action,
+            confidence=investigation_schema.confidence,
+            evidence_json=investigation_schema.evidence,
+            recommended_next_step=investigation_schema.recommended_next_step,
+            limitations_json=investigation_schema.limitations,
+            is_fallback=investigation_schema.is_fallback,
+        ))
+        db.commit()
 
     return DetailedInvestigationResponse(
         transaction=TransactionResponse.model_validate(tx),
@@ -103,13 +113,18 @@ async def get_investigation(transaction_id: str, db: Session = Depends(get_db)):
         confidence=tx.confidence,
         ml_anomaly_score=ml_score,
         ml_feature_importances=ml_features,
+        score_breakdown=compute_score_breakdown_from_stored(tx, ml_score),
         signals=signals,
         rules=rules,
         investigation=investigation_schema
     )
 
 
-@router.post("/{transaction_id}/chat", response_model=ChatMessageResponse)
+@router.post(
+    "/{transaction_id}/chat",
+    response_model=ChatMessageResponse,
+    dependencies=[Depends(rate_limit("investigation_chat", lambda: settings.RATE_LIMIT_CHAT_PER_MIN))]
+)
 async def chat_investigation(
     transaction_id: str,
     body: ChatMessageRequest,

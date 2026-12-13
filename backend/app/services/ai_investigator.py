@@ -1,13 +1,39 @@
 import json
+import re
 import httpx
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from app.config import settings
 from app.schemas.schemas import InvestigationSchema, RiskSignalSchema, RuleExecutionSchema
+
+VALID_RISK_LEVELS = {"LOW", "MEDIUM", "HIGH", "CRITICAL"}
+VALID_ACTIONS = {"APPROVE", "REVIEW", "BLOCK"}
+
+
+def _sanitize_error_message(exc: Exception, secret: Optional[str] = None) -> str:
+    """Return a safe error summary without leaking API keys or URL query secrets."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTPStatusError(status={exc.response.status_code})"
+    if isinstance(exc, httpx.TimeoutException):
+        return f"TimeoutException({type(exc).__name__})"
+    if isinstance(exc, httpx.RequestError):
+        return f"RequestError({type(exc).__name__})"
+    msg = type(exc).__name__
+    if secret and secret.strip() and secret in str(exc):
+        return f"{msg}(redacted)"
+    # Also ensure any key= query strings are never surfaced
+    clean_detail = re.sub(r"([?&]key=)[^&\s]+", r"\1[REDACTED]", str(exc))
+    return f"{msg}: {clean_detail[:120]}" if clean_detail else msg
+
 
 class AIInvestigator:
     def __init__(self):
         self.api_key = settings.GEMINI_API_KEY
         self.model = settings.LLM_MODEL
+
+    def _get_api_key(self) -> str:
+        # Preserve instance-level overrides (e.g., in unit tests) while supporting dynamic settings
+        key = self.api_key if self.api_key is not None else settings.GEMINI_API_KEY
+        return key.strip()
 
     async def investigate_transaction(
         self,
@@ -26,7 +52,8 @@ class AIInvestigator:
         Executes AI investigation via LLM API if key exists, otherwise gracefully degrades
         to the Deterministic Fallback Investigator.
         """
-        if not self.api_key or not self.api_key.strip():
+        api_key = self._get_api_key()
+        if not api_key:
             print("[AIInvestigator] No GEMINI_API_KEY configured. Utilizing Deterministic Fallback Investigator.")
             return self._generate_deterministic_fallback(
                 transaction_data, customer_data, overall_risk_score,
@@ -39,8 +66,12 @@ class AIInvestigator:
                 risk_level, decision, confidence, signals, rules, ml_score, ml_feature_importances
             )
 
-            # Call Gemini REST API
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
+            # Call Gemini REST API using secure x-goog-api-key header (never URL query param)
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+            headers = {
+                "x-goog-api-key": api_key,
+                "Content-Type": "application/json",
+            }
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {
@@ -50,27 +81,39 @@ class AIInvestigator:
             }
 
             async with httpx.AsyncClient(timeout=12.0) as client:
-                response = await client.post(url, json=payload)
+                response = await client.post(url, headers=headers, json=payload)
                 response.raise_for_status()
                 res_data = response.json()
-                raw_text = res_data["candidates"][0]["content"]["parts"][0]["text"]
-                parsed = json.loads(raw_text)
+                candidates = res_data.get("candidates") or []
+                parts = (candidates[0].get("content") or {}).get("parts") or [] if candidates else []
+                if not parts or "text" not in parts[0]:
+                    raise ValueError("Missing candidate text in Gemini response")
+
+                parsed = json.loads(parts[0]["text"])
+                if not isinstance(parsed, dict):
+                    raise ValueError("Gemini JSON payload is not an object")
+
+                parsed_level = str(parsed.get("risk_level", risk_level)).upper()
+                parsed_action = str(parsed.get("recommended_action", decision)).upper()
+                raw_conf = float(parsed.get("confidence", confidence))
+                clamped_conf = max(0.0, min(100.0, raw_conf))
 
                 # Validate with Pydantic
                 inv = InvestigationSchema(
-                    summary=parsed.get("summary", "Analysis completed."),
-                    risk_level=parsed.get("risk_level", risk_level),
-                    recommended_action=parsed.get("recommended_action", decision),
-                    confidence=float(parsed.get("confidence", confidence)),
-                    evidence=parsed.get("evidence", []),
-                    recommended_next_step=parsed.get("recommended_next_step", "Verify customer identity."),
-                    limitations=parsed.get("limitations", ["AI assessment generated from available telemetry."]),
+                    summary=str(parsed.get("summary") or "Analysis completed."),
+                    risk_level=parsed_level if parsed_level in VALID_RISK_LEVELS else risk_level,
+                    recommended_action=parsed_action if parsed_action in VALID_ACTIONS else decision,
+                    confidence=clamped_conf,
+                    evidence=[str(x) for x in (parsed.get("evidence") or [])],
+                    recommended_next_step=str(parsed.get("recommended_next_step") or "Verify customer identity."),
+                    limitations=[str(x) for x in (parsed.get("limitations") or ["AI assessment generated from available telemetry."])],
                     is_fallback=False
                 )
                 return inv
 
         except Exception as e:
-            print(f"[AIInvestigator] LLM API call failed ({e}). Falling back to deterministic engine.")
+            safe_err = _sanitize_error_message(e, api_key)
+            print(f"[AIInvestigator] LLM API call failed ({safe_err}). Falling back to deterministic engine.")
             return self._generate_deterministic_fallback(
                 transaction_data, customer_data, overall_risk_score,
                 risk_level, decision, confidence, signals, rules, ml_score
@@ -168,6 +211,12 @@ Do NOT invent non-existent transaction facts. Be precise, professional, and obje
             evidence_items.append(f"First-time device identifier ({transaction_data.get('device_id')}) used.")
         if any(s.signal_name == "Geographic Location" and s.severity != "LOW" for s in signals):
             evidence_items.append(f"Geographic location mismatch ({transaction_data.get('location_city')}, {transaction_data.get('location_country')}).")
+        if any(s.signal_name == "IP Reputation" and s.severity != "LOW" for s in signals):
+            evidence_items.append(f"Suspicious proxy/VPN IP subnet detected ({transaction_data.get('ip_address')}).")
+        if ml_score >= 50.0:
+            evidence_items.append(f"ML anomaly model estimated {ml_score:.1f}% fraud probability.")
+        if triggered:
+            evidence_items.append(f"Triggered deterministic rule(s): {', '.join(r.rule_name for r in triggered)}.")
 
         if not evidence_items:
             evidence_items.append("Transaction characteristics match established customer behavior and low-risk parameters.")

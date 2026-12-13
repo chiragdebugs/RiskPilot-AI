@@ -1,342 +1,380 @@
 # RiskPilot AI
 
-### Autonomous Payment Risk Intelligence Platform
+**Explainable Payment Risk Intelligence & Fraud Investigation Workbench**
 
-RiskPilot AI is an AI-powered payment risk intelligence platform that combines **Scikit-Learn machine learning**, **deterministic financial rules**, and **an autonomous Gemini AI investigation agent** to analyze payment transaction telemetry in real time, calculate composite risk scores, recommend automated decisions (`APPROVE` / `REVIEW` / `BLOCK`), and synthesize transparent fraud dossiers for risk analysts.
+RiskPilot AI is a full-stack payment risk intelligence demonstration platform combining behavioral signal telemetry, deterministic financial rule guardrails, a synthetic-benchmark Scikit-Learn classifier, and grounded Gemini AI investigation synthesis (with automatic deterministic fallback) inside one unified interface.
 
-Built for the **Razorpay AI Buildathon — Track 02: AI Risk Manager**.
+> **Demonstration Disclaimer:** RiskPilot AI is a technical and analytical demonstration built for the Razorpay AI Buildathon (Track 02: AI Risk Manager). Machine learning training, evaluation metrics, and seeded transactions use synthetic data. The platform is **not** a production financial fraud prevention service and is **not** integrated with live payment gateways, card networks, or banking clearing rails.
 
 ---
 
-## 🚀 Live Demo
+## Table of Contents
 
-| Service | Environment | Live Link |
+1. [Project Overview](#1-project-overview)
+2. [Problem Statement](#2-problem-statement)
+3. [Key Features](#3-key-features)
+4. [Screenshots](#4-screenshots)
+5. [Application Routes](#5-application-routes)
+6. [Technology Stack](#6-technology-stack)
+7. [System Architecture](#7-system-architecture)
+8. [Risk-Scoring Pipeline](#8-risk-scoring-pipeline)
+9. [Machine-Learning Methodology & Limitations](#9-machine-learning-methodology--limitations)
+10. [Backend Setup](#10-backend-setup)
+11. [Frontend Setup](#11-frontend-setup)
+12. [Environment Variables](#12-environment-variables)
+13. [Local Development](#13-local-development)
+14. [Testing & Build Verification](#14-testing--build-verification)
+15. [Deployment Architecture](#15-deployment-architecture)
+16. [Security Considerations & Demo Limitations](#16-security-considerations--demo-limitations)
+17. [Project Structure](#17-project-structure)
+18. [Future Improvements](#18-future-improvements)
+19. [License](#19-license)
+
+---
+
+## 1. Project Overview
+
+RiskPilot AI evaluates incoming payment transaction payloads through a transparent multi-layer pipeline and exposes operational workflows across eight integrated routes: an interactive 3D landing showcase, an aggregated operations console, a searchable transaction ledger, per-transaction investigation dossiers with conversational Q&A, a held-out ML threshold evaluation view, a human-in-the-loop review queue, an immutable audit log table, and an interactive scenario simulator.
+
+---
+
+## 2. Problem Statement
+
+Payment risk teams routinely confront four operational bottlenecks:
+
+- **Opaque Risk Scores:** Black-box classifiers rarely break down why an alert fired across behavioral signals, business rules, and statistical probability.
+- **High-Value Legitimate Friction:** Rigid static thresholds block valid enterprise or VIP transactions when baseline spend context is ignored.
+- **Triage & Context Switching:** Analysts lose investigation velocity correlating raw device/network fields, velocity history, and rule violations across disconnected views.
+- **Compliance Traceability:** Manual decision overrides must remain auditable alongside automated verdicts and system provenance.
+
+---
+
+## 3. Key Features
+
+- **Unified Composite Scoring (`75% Signals + 25% ML + Rule Floors`):** Combines 8 weighted behavioral telemetry vectors, synthetic RandomForest probability, additive rule boosts, and mandatory policy floors into a bounded `0–100` score.
+- **7 Deterministic Financial Guardrails:** Evaluates high-risk amount ratios, 24-hour velocity spikes, repeated failed authentication attempts, anonymizing proxy/VPN subnets, new devices, immature accounts, and cross-border anomalies.
+- **Gemini AI Dossier & Grounded Q&A:** Synthesizes executive summaries, supporting evidence bullets, recommended next steps, and transaction-scoped Q&A chat using `x-goog-api-key` header auth, automatically switching to a deterministic template engine if `GEMINI_API_KEY` is absent or unavailable.
+- **Interactive 3D Clearing Sculpture:** Custom Three.js (`MeshPhysicalMaterial` + studio lighting) hero centerpiece illustrating transaction flow paths diverging across clearing states, paired with responsive WebGL fallback and `prefers-reduced-motion` support.
+- **Interactive Scenario Simulator:** Includes 5 calibrated presets (*Normal Payment*, *Suspicious High Val*, *Rapid Velocity*, *Failed Attempts*, *VIP High Value*) plus full manual field override without silent overwriting.
+- **Human Review Queue & Override Audit:** Supports `APPROVE`, `BLOCK`, and `VERIFY MFA` analyst overrides logged atomically with timestamp, actor, and compliance justification.
+- **Held-Out Model Calibration View:** Visualizes synthetic confusion matrices, illustrative cost calculations, and Precision/Recall/F1 curves across thresholds `0.10–0.90`.
+
+---
+
+## 4. Screenshots
+
+Screenshots are not committed directly to source control to keep the repository lightweight. Add verified captures under `docs/screenshots/` if you wish to render them directly in GitHub:
+
+| View | Route | Placeholder Path |
 | :--- | :--- | :--- |
-| **Frontend Operations Console** | Render Static Site | 🔗 [https://riskpilot-ai-frontend.onrender.com](https://riskpilot-ai-frontend.onrender.com) |
-| **Backend REST API Health** | Render Web Service | 🔗 [https://riskpilot-ai-backend.onrender.com/api/health](https://riskpilot-ai-backend.onrender.com/api/health) |
-| **Interactive API Documentation** | Swagger UI / OpenAPI | 🔗 [https://riskpilot-ai-backend.onrender.com/docs](https://riskpilot-ai-backend.onrender.com/docs) |
-| **Held-Out Model Evaluation** | JSON Stream | 🔗 [https://riskpilot-ai-backend.onrender.com/api/model/evaluation](https://riskpilot-ai-backend.onrender.com/api/model/evaluation) |
-
-The React frontend communicates directly with the deployed FastAPI backend to perform live inference, render real-time risk analytics, display held-out model metrics, execute interactive payment simulations, and manage human-in-the-loop review queues.
-
----
-
-## 🎯 Problem
-
-Digital payment infrastructure and online merchants face complex risk management challenges:
-
-- **Fraudulent Transactions**: Card-not-present (CNP) exploits, stolen card credentials, and high-velocity fraud attacks lead to direct financial loss and chargeback penalty fees.
-- **False Positives & Customer Friction**: Overly conservative static rule sets reject legitimate high-value customers, resulting in lost revenue and customer churn.
-- **Analyst Operational Overhead**: Risk operation teams are overwhelmed by flagged alerts and spend excessive time manually investigating raw telemetry data without structured AI assistance.
-- **Explainability Deficit**: Black-box scoring models often fail to provide clear, actionable risk rationales required for auditability and manual review routing.
-- **Risk Prioritization**: Inability to rank and filter incoming payment transactions dynamically based on risk severity tiers.
+| Landing Page & 3D Hero | `/` | `docs/screenshots/landing-hero.png` (pending local capture) |
+| Operations Console | `/dashboard` | `docs/screenshots/operations-console.png` (pending local capture) |
+| Transaction Telemetry Ledger | `/transactions` | `docs/screenshots/transactions-ledger.png` (pending local capture) |
+| Investigation Dossier & AI Drawer | `/investigation/:transactionId` | `docs/screenshots/investigation-dossier.png` (pending local capture) |
+| Model Evaluation & Thresholds | `/model-evaluation` | `docs/screenshots/model-evaluation.png` (pending local capture) |
+| Manual Review Queue | `/review-queue` | `docs/screenshots/review-queue.png` (pending local capture) |
+| Compliance Audit Trail | `/audit-logs` | `docs/screenshots/audit-logs.png` (pending local capture) |
+| Risk Engine Simulator | `/simulator` | `docs/screenshots/simulator.png` (pending local capture) |
 
 ---
 
-## 💡 Solution
+## 5. Application Routes
 
-RiskPilot AI addresses these challenges through a hybrid, multi-layered risk intelligence platform:
-
-- **ML-Based Risk Scoring**: Uses a Scikit-Learn Random Forest model to calculate real-time fraud probability from transaction telemetry features.
-- **Rule-Based Risk Analysis**: Executes deterministic financial rules for hard bounds (e.g., velocity spikes, high-risk proxy locations, consecutive failed auth attempts).
-- **Multi-Signal Risk Engine**: Aggregates 8 independent behavioral, network, and device telemetry signals into a composite score (0–100) and severity tier (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`).
-- **AI-Assisted Investigation**: Leverages the Gemini API to synthesize natural-language fraud summaries, highlight primary evidence, suggest next steps, and answer analyst questions via an interactive drawer assistant.
-- **Deterministic Fallback**: Automatically switches to a local rule-based explanation engine if LLM API keys are absent or rate-limited.
-- **Human-in-the-Loop Review Queue**: Routes borderline or high-risk payments to a dedicated queue where analysts can approve, block, or request MFA verification.
-- **Interactive Simulation Laboratory**: Enables testing of custom payment vectors or pre-set scenarios (*Normal Payment*, *Suspicious High Value*, *Rapid Velocity Attack*, *Failed Attempt Surge*, *VIP Customer*).
-- **Programmatic Model Evaluation**: Computes precision, recall, F1, accuracy, FPR, FNR, confusion matrix, and estimated business costs on a 15% held-out test split.
-- **Audit Logging**: Records all automated risk decisions, ML scores, rule triggers, and human analyst overrides in persistent storage.
-
----
-
-## ✨ Core Capabilities
-
-- **Real-Time Composite Scoring**: Combines rule engine flags, ML probability, and signal risk weights into a unified score (0–100).
-- **Automated Decision Engine**: Recommends `APPROVE`, `MANUAL REVIEW`, or `BLOCK` actions based on risk threshold boundaries.
-- **Explainable Anomaly Reports**: Generates structured fraud dossiers explaining exact baseline deviations (e.g., amount velocity, device mismatches).
-- **Contextual Q&A Assistant**: Slide-over drawer for natural language chat grounded in transaction telemetry payload data.
-- **Programmatic Held-Out Evaluation**: Reproducible evaluation pipeline on a strictly untouched 15% test set with zero hardcoded values.
-- **Financial Cost Modeling**: Calculates estimated False Positive Cost, Uncaught Fraud Loss, and Net Saved Merchant Capital.
-- **Threshold Analysis**: Interactive curve plotting Precision, Recall, and cost trade-offs across classification thresholds ($0.10 \dots 0.90$).
-- **Manual Decision Overrides**: Analyst workspace for overriding system decisions with optional verification requirements.
-- **Compliance Audit Trail**: Persistent logging of system evaluations, actors, timestamps, and model version metadata.
+| Route | Component | Purpose |
+| :--- | :--- | :--- |
+| `/` | `LandingPage` | Editorial studio hero, interactive 3D clearing chamber, live API telemetry, and workspace directory |
+| `/dashboard` | `DashboardPage` | Operations Console displaying settled vs at-risk capital, approval mix, 7-day trends, severity donut, flagged feed, and system alerts |
+| `/transactions` | `TransactionsPage` | Server-paginated ledger with debounced search, decision/severity filtering, sorting, and dossier navigation |
+| `/investigation/:transactionId` | `TransactionDetailPage` | Detailed breakdown of Composite v2 or legacy score provenance, 8 risk signals, 7 rules, PCA shift sensitivities, and AI chat drawer |
+| `/model-evaluation` | `ModelEvaluationPage` | Synthetic benchmark disclosures, threshold cutoff selector, confusion matrix, illustrative capital impact, and metric tradeoff curves |
+| `/review-queue` | `ReviewQueuePage` | Human-in-the-loop queue filtered by status (`PENDING`, `APPROVED`, `BLOCKED`, `VERIFICATION_REQUESTED`) with override dialog |
+| `/audit-logs` | `AuditLogsPage` | Paginated (`X-Total-Count`) event audit trail across automated evaluations and manual review overrides |
+| `/simulator` | `SimulationPage` | Presets and custom payload editor running transactions live through the 6-step pipeline |
 
 ---
 
-## 🏗️ Architecture
+## 6. Technology Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend Core** | React `19.2`, TypeScript `~6.0`, Vite `8.2`, React Router `7.18` |
+| **Styling & Motion** | Tailwind CSS `4.3`, Framer Motion `15.0`, Lucide React `1.33`, Google Fonts (`Bricolage Grotesque`, `Plus Jakarta Sans`, `IBM Plex Mono`) |
+| **3D & Visualization** | Three.js `0.187` (`RoomEnvironment`, `MeshPhysicalMaterial`), Recharts `3.10` |
+| **Backend API** | FastAPI `>=0.110`, Uvicorn, Pydantic v2 & `pydantic-settings`, HTTPX |
+| **Persistence** | SQLAlchemy `2.0` (`sqlite` default locally, `psycopg2-binary` for PostgreSQL) |
+| **Machine Learning** | Scikit-Learn `1.8.0`, NumPy, Pandas, Joblib |
+| **Testing & Lint** | Pytest, FastAPI `TestClient`, TypeScript (`tsc -b`), `oxlint` |
+
+---
+
+## 7. System Architecture
 
 ```mermaid
 flowchart TD
-    User([Analyst / Operator]) -->|HTTPS| Frontend[React 19 Operations Console]
-    Frontend -->|REST API| FastAPI[FastAPI Backend Engine]
+    User([Risk Analyst]) -->|HTTPS| SPA[React 19 + TypeScript SPA]
+    SPA -->|REST + X-API-Key optional| API[FastAPI Backend]
 
-    subgraph Backend Core
-        FastAPI --> Auth[CORS & Settings Middleware]
-        FastAPI --> Routers[API Routers]
+    subgraph Risk Evaluation Pipeline
+        API --> Sec[CORS Allowlist + Rate Limiter + Validation]
+        Sec --> Signals[Signal Engine: 8 Vectors]
+        Sec --> Rules[Rule Engine: 7 Rules]
+        Sec --> ML[RandomForest Inference Engine]
+        ML --> Artifacts[(model.joblib + scaler.joblib)]
 
-        Routers --> SignalEngine[Multi-Signal Aggregator]
-        Routers --> RuleEngine[Deterministic Rule Engine]
-        Routers --> MLEngine[Scikit-Learn Inference Engine]
-        
-        MLEngine -->|predict_proba| ModelArtifacts[(model.joblib & scaler.joblib)]
-        
-        SignalEngine --> RiskScore[Composite Risk Score 0-100]
-        RuleEngine --> RiskScore
-        MLEngine --> RiskScore
-        
-        RiskScore --> AIInvestigator[Gemini AI Investigator Agent]
-        AIInvestigator -->|Fallback if Offline| DeterministicAgent[Deterministic Fallback]
+        Signals --> Composite[Composite Score 0-100 + Policy Floors]
+        Rules --> Composite
+        ML --> Composite
+
+        Composite --> Inv[Gemini AI Investigator via x-goog-api-key]
+        Inv -->|Missing/Invalid Key| Fallback[Deterministic Fallback Rationale]
     end
 
-    subgraph Data & Persistence
-        FastAPI --> Database[(SQLite / PostgreSQL via SQLAlchemy)]
-        Database --> AuditLogs[System Audit Trail]
-        Database --> ReviewQueue[Review Queue Workspace]
+    subgraph Persistence
+        API --> DB[(SQLite Local / PostgreSQL Prod)]
+        DB --> TxTable[Transactions, Signals, Rules]
+        DB --> QueueTable[ReviewQueue & Investigations]
+        DB --> AuditTable[AuditLog Provenance Trail]
     end
+```
+
+### Key REST Endpoints
+
+- `GET /api/health` — Database connectivity and Gemini configuration boolean (`llm_configured`).
+- `GET /api/dashboard` — KPI aggregates (`settled_volume`, `amount_at_risk`, `fraud_rate`), 7-day trends, severity counts, recent flagged items, and alerts.
+- `GET /api/transactions` & `POST /api/transactions` — Paginated ledger queries and live transaction ingestion.
+- `GET /api/transactions/{transaction_id}` — Transaction record lookup.
+- `GET /api/investigations/{transaction_id}` — Complete dossier with score breakdown provenance (`is_legacy_scoring`).
+- `POST /api/investigations/{transaction_id}/chat` — Grounded contextual Q&A (`RATE_LIMIT_CHAT_PER_MIN`).
+- `POST /api/simulate` — Interactive scenario or manual telemetry simulation (`RATE_LIMIT_SIMULATE_PER_MIN`).
+- `GET /api/model/evaluation` — Held-out synthetic evaluation payload and threshold curve.
+- `GET /api/review-queue` & `POST /api/review-queue/{transaction_id}/decision` — Analyst triage list and atomic decision logging (`RATE_LIMIT_DECISION_PER_MIN`).
+- `GET /api/audit-logs` — Filtered audit events with exposed `X-Total-Count` pagination header.
+
+---
+
+## 8. Risk-Scoring Pipeline
+
+Implemented across `backend/app/services/risk_engine.py`, `rule_engine.py`, and `transaction_pipeline.py`:
+
+1. **Behavioral Signal Engine (`0–100` normalized weighted sum, `0.75` blend weight):**
+   - Evaluates 8 signals: `amount_deviation` (`0.22`), `velocity_risk` (`0.18`), `failed_attempts` (`0.15`), `device_trust` (`0.12`), `account_age` (`0.10`), `location_risk` (`0.10`), `payment_method` (`0.08`), and `ip_risk` (`0.05`).
+2. **ML Inference Engine (`0–100` probability, `0.25` blend weight):**
+   - Computes `predict_proba()` from the RandomForest model mapped from transaction inputs.
+3. **Rule Engine Escalation (`<= 20.0` cap):**
+   - Evaluates 7 deterministic rules (`HIGH` adds `+3.0`, `CRITICAL` adds `+5.0`, capped at `+20.0`, excluding summary rule `RULE_MULTI_SIGNAL_ESCALATION`).
+4. **Policy Guardrail Floors:**
+   - If `>= 2` CRITICAL rules and `>= 3` total core rules trigger: score is floored at **`80.0`** (`CRITICAL_MULTI_VECTOR_BLOCK_FLOOR`).
+   - If `>= 1` CRITICAL rule or `>= 2` core rules trigger: score is floored at **`35.0`** (`RULE_ESCALATION_REVIEW_FLOOR`).
+5. **Final Score-to-Decision Mapping (`get_risk_level_and_decision`):**
+   - `80.0 – 100.0`: `CRITICAL` → `BLOCK`
+   - `60.0 – 79.9`: `HIGH` → `REVIEW`
+   - `35.0 – 59.9`: `MEDIUM` → `REVIEW`
+   - `0.0 – 34.9`: `LOW` → `APPROVE`
+6. **Stored Provenance Integrity:** `compute_score_breakdown_from_stored()` inspects explicit `AuditLog` Composite v2 metadata (`RuleBoost=` / `PolicyFloor=`) rather than recalculating legacy historical scores. Unprovenanced legacy records report `is_legacy_scoring = true` with `ml_weight = 0.0` and `policy_floor_applied = null`.
+
+---
+
+## 9. Machine-Learning Methodology & Limitations
+
+- **Synthetic Training Data Disclosure:** `ml/data_loader.py` generates/loads a **15,000-row synthetic credit-card benchmark** (`0.8%` fraud prevalence) modeled on anonymized PCA-like features (`V1..V28`, `Amount`, `Time`, `Class`). It is **not** trained on real cardholder or Razorpay transaction data.
+- **Training & Split Policy (`ml/preprocessing.py`, `ml/train.py`):** Stratified `70%` train (`10,500`), `15%` validation (`2,250`), and strictly untouched `15%` held-out test set (`2,250` rows: `17` fraud, `2,233` legitimate) using a `RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42, class_weight="balanced")`.
+- **Held-Out Synthetic Metrics at Threshold `0.50` (`ml/evaluate.py`):**
+  - Precision: **100.0%** (`TP=4, FP=0`)
+  - Recall: **23.53%** (`TP=4, FN=13`)
+  - F1 Score: **38.10%**
+  - Accuracy: **99.42%** (`FPR: 0.00%`, `FNR: 76.47%`)
+  - Illustrative Synthetic Cost (on held-out split): False-positive friction `$0.00`, uncaught fraud loss `$2,500.19`, net prevented capital `$745.62`.
+  - Moving the inspection threshold in `/model-evaluation` updates all metrics, confusion counts, and illustrative cost figures across `0.10–0.90`.
+- **Important Methodological Limitations:**
+  - Live simulator and API inputs (e.g., velocity, failed auth attempts, proxy IPs) are mapped into synthetic PCA feature shifts heuristically in `ml/inference.py`.
+  - Per-transaction PCA sensitivity bars represent global RandomForest importances multiplied by local transaction feature shift magnitude—not formal SHAP attributions.
+
+---
+
+## 10. Backend Setup
+
+```bash
+python3 -m venv backend/venv
+source backend/venv/bin/activate
+pip install -r backend/requirements.txt
+```
+
+*(Optional)* Regenerate ML artifacts cleanly if modifying training code:
+
+```bash
+PYTHONPATH=. python ml/train.py
+PYTHONPATH=. python ml/evaluate.py
 ```
 
 ---
 
-## 🧠 Machine Learning Pipeline
+## 11. Frontend Setup
 
-The machine learning workflow is implemented across dedicated modules in the `ml/` directory:
+```bash
+cd frontend
+npm install
+```
 
-1. **Data Source**: Uses an anonymized credit card fraud benchmark dataset (`ml/creditcard_fraud_dataset.csv`).
-2. **Data Loading (`ml/data_loader.py`)**: Loads benchmark data or generates baseline transaction distributions with realistic feature variations.
-3. **Preprocessing & Splitting (`ml/preprocessing.py`)**: Applies standard feature scaling and performs a stratified split:
-   - **Training Set**: 70%
-   - **Validation Set**: 15%
-   - **Held-Out Test Set**: 15% (strictly untouched during training and hyperparameter tuning)
-4. **Feature Engineering**: Derives PCA feature vectors ($V_1 \dots V_{28}$) and scaled amount/time parameters.
-5. **Model Training (`ml/train.py`)**: Trains a `RandomForestClassifier` (100 estimators, max depth 10, balanced class weighting) on the 70% training split.
-6. **Model Serialization**: Saves trained model (`model.joblib`), scaler (`scaler.joblib`), and split datasets (`train_split.csv`, `val_split.csv`, `test_split.csv`) to `backend/app/ml_artifacts/`.
-7. **Inference Mapping (`ml/inference.py`)**: Maps live payment simulation inputs (`amount`, `velocity`, `failed_attempts`, `device`, `location`, `proxy_ip`) to derived feature representations before calling `model.predict_proba()`.
-8. **Backend Integration**: FastAPI imports the trained artifacts on startup for low-latency live probability inference.
+Production build:
+
+```bash
+npm run build
+```
 
 ---
 
-## 🔬 Model Evaluation
+## 12. Environment Variables
 
-Model evaluation is computed programmatically by `ml/evaluate.py` on the **15% held-out test set** (2,250 samples, 17 fraud cases, 2,233 legitimate cases). Results are saved to `backend/app/ml_artifacts/ml_evaluation.json` and served via `GET /api/model/evaluation`.
+Copy `.env.example` to `.env` for local configuration. Never commit `.env` or secrets.
 
-### Programmatic Held-Out Test Set Metrics ($t = 0.50$)
-
-| Metric | Programmatic Value | Formula / Description |
-| :--- | :--- | :--- |
-| **Precision** | **100.0%** | Proportion of true fraud among model flags ($TP / (TP + FP)$) |
-| **Recall (Sensitivity)** | **23.53%** | Proportion of actual fraud caught ($TP / (TP + FN)$) |
-| **F1 Score** | **38.10%** | Harmonic mean of Precision and Recall |
-| **Accuracy** | **99.42%** | Overall correct classification rate |
-| **False Positive Rate** | **0.00%** | Legitimate payments incorrectly flagged ($FP / (FP + TN)$) |
-| **False Negative Rate** | **76.47%** | Missed fraud payments ($FN / (FN + TP)$) |
-
-### Programmatic Confusion Matrix ($t = 0.50$)
-
-| | Predicted Legitimate | Predicted Fraud |
-| :--- | :--- | :--- |
-| **Actual Legitimate** | **TN = 2,233** | **FP = 0** |
-| **Actual Fraud** | **FN = 13** | **TP = 4** |
-
-### Financial Cost Impact Analysis
-
-- **Estimated False Positive Cost**: **$0.00** ($FP \times \text{Avg Legitimate Value } \$101.73$)
-- **Estimated Uncaught Fraud Loss**: **$2,500.19** ($FN \times \text{Avg Fraud Value } \$190.93$)
-- **Net Saved Merchant Capital**: **$745.62** (Prevented fraud volume minus false positive friction cost)
-
----
-
-## 🔄 Risk Analysis Workflow
-
-The operational flow for analyzing payment transactions follows 6 structured steps:
-
-1. **Transaction Telemetry Ingestion**: Payment parameters (amount, customer baseline, payment method, device ID, IP address, 24h velocity, failed auth count) enter via API or simulation sandbox.
-2. **Signal & Rule Evaluation**: The Risk Signal Engine evaluates 8 independent telemetry vectors, while the Rule Engine checks for hard limit violations (e.g., extreme velocity, proxy IP usage).
-3. **ML Probability Calculation**: Telemetry features are passed through `ml/inference.py` to obtain `model.predict_proba()` from the Random Forest classifier.
-4. **Score Aggregation & Decisioning**: Signal weights, rule outputs, and ML probability are normalized into a composite risk score (0–100) and mapped to an automated decision (`APPROVE`, `MANUAL REVIEW`, or `BLOCK`).
-5. **AI Investigation Synthesis**: The Gemini AI Investigator (or deterministic fallback) generates a natural-language summary, key evidence list, recommended next steps, and opens a slide-over Q&A chat drawer.
-6. **Review Routing & Audit Logging**: High-risk payments are placed in the Review Queue for human analyst evaluation (`APPROVE` / `BLOCK` / `VERIFY`). All evaluations and overrides are recorded in system audit log storage.
-
----
-
-## 🛠️ Tech Stack
-
-| Layer | Technology | Version | Usage |
+| Variable | Default / Example | Scope | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Frontend** | React | 19.2 | Single-page application framework |
-| **Language** | TypeScript | 6.0 | Type-safe frontend component architecture |
-| **Build Tool** | Vite | 8.2 | Fast frontend bundling and dev server |
-| **Routing** | React Router | 7.18 | Client-side routing (`/`, `/transactions`, `/model-evaluation`, `/simulator`, etc.) |
-| **Styling** | Tailwind CSS | 4.3 | Utility-first dark technical console design |
-| **UI Components** | Lucide React | 1.33 | Technical system iconography |
-| **Motion** | GSAP | 3.15 | Page entry animations and transition effects |
-| **Data Viz** | Recharts | 3.10 | Area charts, distribution pies, threshold curves |
-| **Backend** | FastAPI | 0.115 | Asynchronous REST API framework |
-| **Language** | Python | 3.13 | Backend runtime & ML execution |
-| **Validation** | Pydantic | 2.6 | Data validation & settings management |
-| **ORM & DB** | SQLAlchemy | 2.0 | Database ORM (SQLite local / PostgreSQL prod) |
-| **Machine Learning** | Scikit-Learn | 1.4 | Random Forest model training & inference |
-| **Data Processing** | Pandas / NumPy | 2.2 / 1.26 | Data wrangling & array operations |
-| **Serialization** | Joblib | 1.3 | Model and scaler artifact persistence |
-| **Testing** | Pytest | 8.0 | Asynchronous API and engine unit tests |
-| **Deployment** | Render | Static + Web | Hosted static frontend & Python web service |
+| `ENVIRONMENT` | `demo` | Backend | Runtime environment mode |
+| `ALLOWED_ORIGINS` | `http://localhost:3000,...` | Backend | Explicit CORS origin allowlist (never `*`) |
+| `ALLOW_CREDENTIALS` | `False` | Backend | CORS credentials flag |
+| `RATE_LIMIT_ENABLED` | `True` | Backend | Enables in-memory per-IP sliding-window limits |
+| `RATE_LIMIT_SIMULATE_PER_MIN` | `20` | Backend | Per-minute cap on `/api/simulate` & `POST /api/transactions` |
+| `RATE_LIMIT_CHAT_PER_MIN` | `30` | Backend | Per-minute cap on `/api/investigations/*/chat` |
+| `RATE_LIMIT_DECISION_PER_MIN` | `30` | Backend | Per-minute cap on `/api/review-queue/*/decision` |
+| `DEMO_WRITE_API_KEY` | `""` | Backend | Optional `X-API-Key` header guard for write endpoints |
+| `DATABASE_URL` | `sqlite:///./riskpilot.db` | Backend | SQLite or PostgreSQL URL (`postgres://` auto-normalized) |
+| `DB_AUTO_CREATE_TABLES` | `True` | Backend | Auto-create tables on startup |
+| `AUTO_SEED_DEMO_DATA` | `False` | Backend | Opt-in idempotent seeding when DB is empty |
+| `GEMINI_API_KEY` | `""` | Backend | Optional Google Gemini API key (`x-goog-api-key` header) |
+| `LLM_MODEL` | `gemini-2.5-flash` | Backend | Gemini model ID |
+| `VITE_API_URL` | `""` | Frontend | Production API host/URL (leave empty locally to use Vite `/api` proxy) |
+| `SYSTEM_VERSION` | `1.0.0-sandbox` | Backend | Logged into audit entries |
 
 ---
 
-## 📁 Project Structure
+## 13. Local Development
 
+### Start the Backend (Port 8000)
+
+```bash
+# Seed an empty local database explicitly if desired
+PYTHONPATH=. backend/venv/bin/python scripts/seed_db.py --count 40
+
+# Run FastAPI server
+cd backend
+PYTHONPATH=.. ./venv/bin/python -m uvicorn app.main:app --reload --port 8000
 ```
+
+Interactive OpenAPI docs: `http://localhost:8000/docs`
+
+### Start the Frontend (Port 3000)
+
+In a second terminal:
+
+```bash
+cd frontend
+npm run dev
+```
+
+Frontend console: `http://localhost:3000` (Vite proxies `/api` requests to `http://localhost:8000`).
+
+### Docker Compose Alternative
+
+```bash
+docker compose up --build
+```
+
+Launches PostgreSQL 15, the FastAPI backend (`8000`), and an Nginx-served frontend (`3000`) with SPA routing fallback.
+
+---
+
+## 14. Testing & Build Verification
+
+Run backend unit & integration tests against an isolated temporary SQLite database (leaving any local `riskpilot.db` untouched):
+
+```bash
+DATABASE_URL=sqlite:////tmp/riskpilot_test.db GEMINI_API_KEY="" PYTHONPATH=. backend/venv/bin/python -m pytest tests/ -v
+rm -f /tmp/riskpilot_test.db
+```
+
+Run frontend type checks, linter, and production bundle verification:
+
+```bash
+cd frontend
+npx tsc -b --noEmit
+npm run lint
+npm run build
+```
+
+---
+
+## 15. Deployment Architecture
+
+Defined in `render.yaml` for Render:
+
+- **`riskpilot-ai-backend` (Python Web Service):** Builds `backend/requirements.txt`, starts `cd backend && PYTHONPATH=.. uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health-checks `/api/health`. Requires `DATABASE_URL` (Render PostgreSQL recommended for persistence across redeploys) and optional `GEMINI_API_KEY` / `ALLOWED_ORIGINS`.
+- **`riskpilot-ai-frontend` (Static Site):** Builds `dist/` inside `frontend/`, injects `VITE_API_URL` via `fromService` (`https://` normalized in `frontend/src/config/api.ts`), and includes a wildcard SPA rewrite (`/* -> /index.html`) so deep links (`/transactions`, `/investigation/:id`, `/simulator`) survive page refreshes.
+
+---
+
+## 16. Security Considerations & Demo Limitations
+
+- **API Key Hygiene:** Gemini requests authenticate via the `x-goog-api-key` HTTP header rather than URL query parameters, and exception handlers redact API keys/tokens from logs and responses.
+- **CORS & Headers:** Uses explicit configurable `ALLOWED_ORIGINS`, keeps `ALLOW_CREDENTIALS=False` by default, exposes `X-Total-Count` for audit pagination, and sets baseline hardening headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
+- **Demo vs Production Gap:**
+  - Mutation endpoints are open by default for public interactive demos unless `DEMO_WRITE_API_KEY` is configured (`X-API-Key`).
+  - Rate limiting (`SlidingWindowRateLimiter`) uses in-memory per-process state suited for single-instance demos rather than distributed Redis enforcement.
+  - Real production financial deployment requires full user authentication/RBAC, encrypted secret vaults, distributed rate limiting, tamper-evident append-only audit storage, and real card-network training labels.
+
+---
+
+## 17. Project Structure
+
+```text
 RiskPilot-AI/
 ├── backend/
 │   ├── app/
-│   │   ├── db/                 # Database initialization & SQLAlchemy models
-│   │   ├── ml_artifacts/       # Trained model.joblib, scaler.joblib, ml_evaluation.json
-│   │   ├── routers/            # FastAPI API routers
-│   │   │   ├── audit_logs.py
-│   │   │   ├── dashboard.py
-│   │   │   ├── investigations.py
-│   │   │   ├── model_evaluation.py
-│   │   │   ├── review_queue.py
-│   │   │   ├── simulation.py
-│   │   │   └── transactions.py
-│   │   ├── schemas/            # Pydantic schemas
-│   │   ├── services/           # Risk Engine, Rule Engine, ML Engine, AI Investigator
-│   │   ├── config.py           # Environment settings loader
-│   │   └── main.py             # FastAPI application entrypoint
-│   ├── requirements.txt        # Backend dependencies
-│   └── Dockerfile
+│   │   ├── db/                 # SQLAlchemy engine, models, idempotent demo seeder
+│   │   ├── ml_artifacts/       # model.joblib, scaler.joblib, metadata.joblib, ml_evaluation.json, CSV splits
+│   │   ├── routers/            # dashboard, transactions, investigations, model_evaluation, review_queue, audit_logs, simulation
+│   │   ├── schemas/            # Pydantic request/response contracts
+│   │   ├── services/           # risk_engine, rule_engine, ml_engine, ai_investigator, chat_service, transaction_pipeline
+│   │   ├── config.py           # Environment configuration & CORS parsing
+│   │   ├── security.py         # Sliding-window rate limiter & optional X-API-Key guard
+│   │   └── main.py             # FastAPI entrypoint, lifespan health, middleware
+│   ├── Dockerfile
+│   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── components/         # Header, Sidebar, RiskBadge
-│   │   ├── config/             # Centralized API configuration (api.ts)
-│   │   ├── pages/              # Dashboard, Transactions, Investigation, Evaluation, Queue, Audit, Simulator
-│   │   ├── types/              # TypeScript interfaces
-│   │   └── App.tsx             # Root router component
+│   │   ├── components/
+│   │   │   ├── common/         # ErrorBoundary, PageHeader, RiskBadge
+│   │   │   ├── landing/        # LandingNavbar, PaymentSculptureHero, RiskPilotLogo
+│   │   │   └── layout/         # Header, Sidebar, WorkspaceLayout
+│   │   ├── config/api.ts       # Retry-aware API client & base URL normalization
+│   │   ├── pages/              # LandingPage, DashboardPage, TransactionsPage, TransactionDetailPage, ModelEvaluationPage, ReviewQueuePage, AuditLogsPage, SimulationPage
+│   │   ├── App.tsx             # Code-split lazy router & Suspense fallbacks
+│   │   ├── index.css           # Mineral Studio CSS variables & shared tokens
+│   │   └── types.ts            # TypeScript API interfaces
+│   ├── Dockerfile
+│   ├── nginx.conf
 │   ├── package.json
-│   ├── vite.config.ts
-│   └── .env.example
-├── ml/
-│   ├── data_loader.py          # Benchmark dataset loader
-│   ├── preprocessing.py        # 70/15/15 train/val/test data splitting
-│   ├── train.py                # Random Forest model training script
-│   ├── evaluate.py             # Held-out evaluation script
-│   ├── metrics.py              # Precision, Recall, confusion matrix & cost formulas
-│   └── inference.py            # Feature mapper for live inference
-├── tests/                      # Automated Pytest suite (11 tests)
-├── docs/                       # Architecture documentation & Mermaid diagrams
-├── scripts/                    # Database seeding scripts (seed_db.py)
-├── render.yaml                 # Render backend & static site deployment specification
-├── docker-compose.yml          # Container orchestration specification
-├── .env.example                # Global environment template
+│   └── vite.config.ts
+├── ml/                         # data_loader.py, preprocessing.py, train.py, evaluate.py, metrics.py, inference.py
+├── scripts/seed_db.py          # Explicit CLI demo database seeder
+├── tests/                      # 27 unit/integration/security/correctness tests across 7 files
+├── docs/architecture.md        # Architecture notes
+├── docker-compose.yml
+├── render.yaml
+├── .env.example
 └── README.md
 ```
 
 ---
 
-## 🔌 API
+## 18. Future Improvements
 
-| Method | Endpoint | Purpose |
-| :--- | :--- | :--- |
-| `GET` | `/api/health` | Service health check and Gemini API configuration status |
-| `GET` | `/api/dashboard` | Dashboard metrics, 7-day risk trend, severity breakdown, recent flagged feed |
-| `GET` | `/api/transactions` | Paginated transaction monitor with search, decision, and risk level filters |
-| `GET` | `/api/transactions/{id}` | Single transaction record details |
-| `GET` | `/api/investigations/{id}` | Full risk report, signal scores, triggered rules, ML score, AI summary |
-| `POST` | `/api/investigations/{id}/chat` | Contextual Q&A chat assistant for transaction telemetry payloads |
-| `POST` | `/api/simulate` | Live transaction simulation inference and execution pipeline stepper |
-| `GET` | `/api/model/evaluation` | Programmatic held-out test set metrics, confusion matrix, threshold curve |
-| `GET` | `/api/review-queue` | Pending analyst review cases |
-| `POST` | `/api/review-queue/{id}/decision` | Analyst manual decision override (`APPROVED`, `BLOCKED`, `VERIFICATION_REQUESTED`) |
-| `GET` | `/api/audit-logs` | Immutable security audit trail records |
+- Train models on anonymized domain-authentic payment telemetry instead of synthetic PCA feature mappings, incorporating calibration plots and formal SHAP explanations.
+- Add role-based authentication (JWT / OAuth) for analyst review overrides and tenant isolation.
+- Replace in-memory per-process rate limiting with Redis-backed throttling across multi-worker deployments.
+- Lazy-load `three` or split `RoomEnvironment` helpers to bring the landing-page 3D vendor chunk below Vite's `500 kB` raw threshold.
 
 ---
 
-## 💻 Local Development
+## 19. License
 
-### 1. Environment Setup
-Clone the repository and copy the environment template:
-```bash
-git clone https://github.com/chiragdebugs/RiskPilot-AI.git
-cd RiskPilot-AI
-cp .env.example .env
-```
-
-### 2. Backend Setup & ML Model Training
-```bash
-# Create and activate Python virtual environment
-python3 -m venv backend/venv
-source backend/venv/bin/activate
-
-# Install backend dependencies
-pip install -r backend/requirements.txt
-
-# Run ML Training & Held-Out Test Evaluation
-python ml/train.py
-python ml/evaluate.py
-
-# Seed database with sample transactions
-python scripts/seed_db.py
-
-# Start FastAPI backend server (Port 8000)
-PYTHONPATH=. uvicorn app.main:app --app-dir backend --reload --port 8000
-```
-
-### 3. Frontend Setup
-In a separate terminal:
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-The React console will be accessible at `http://localhost:3001` and interactive Swagger API documentation at `http://localhost:8000/docs`.
-
----
-
-## 🧪 Automated Testing
-
-Execute the complete automated unit and integration test suite:
-```bash
-PYTHONPATH=. backend/venv/bin/pytest tests/ -v
-```
-
-Passed tests (11/11):
-- `test_deterministic_fallback_investigator`
-- `test_health_check`
-- `test_dashboard_api`
-- `test_transactions_api`
-- `test_simulation_api`
-- `test_audit_logs_api`
-- `test_programmatic_metrics_calculation`
-- `test_model_evaluation_api`
-- `test_risk_signal_evaluation_normal`
-- `test_risk_signal_evaluation_anomaly`
-- `test_rule_engine_evaluations`
-
----
-
-## ⚙️ Environment Variables
-
-| Variable | Scope | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `ENVIRONMENT` | Backend | `demo` | Environment mode (`demo` / `production`) |
-| `DATABASE_URL` | Backend | `sqlite:///./riskpilot.db` | Database connection URL |
-| `GEMINI_API_KEY` | Backend | `""` | Optional Google Gemini API key for AI investigator |
-| `LLM_MODEL` | Backend | `gemini-2.5-flash` | Gemini model identifier |
-| `VITE_API_URL` | Frontend | `""` | Optional production API base URL (empty uses Vite dev proxy) |
-
----
-
-## ⚠️ Limitations & Disclaimer
-
-- **Dataset Scope**: Model training and evaluation use an anonymized credit card fraud benchmark dataset (`ml/creditcard_fraud_dataset.csv`).
-- **Demonstration Scope**: RiskPilot AI is developed for demonstration and technical research purposes. It is not connected to live banking clearing networks or card processing gateways.
-- **Audit Persistence**: System audit logs are stored in a relational database (`riskpilot.db`) for tracking analyst actions. Production financial infrastructure would require distributed, cryptographically signed immutable ledgers.
-- **Programmatic Metrics**: All metrics displayed on the Model Evaluation page are calculated programmatically from the held-out test split via `ml/evaluate.py`. They reflect model performance on the benchmark dataset under the specified 70/15/15 split policy.
-
----
-
-## 📄 License & Acknowledgments
-
-Distributed under the **MIT License**.
-
-Built for the **Razorpay AI Buildathon — Track 02: AI Risk Manager**.
+This repository is provided for demonstration and educational evaluation under MIT-compatible terms. Add a standalone `LICENSE` file before public open-source distribution.

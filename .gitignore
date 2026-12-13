@@ -6,6 +6,7 @@ __pycache__/
 .Python
 env/
 venv/
+backend/venv/
 .venv/
 ENV/
 build/
@@ -24,11 +25,14 @@ var/
 *.egg
 *.db
 *.sqlite3
+.pytest_cache/
 
 # Node / Frontend
 node_modules/
+frontend/node_modules/
 frontend/dist/
 frontend/build/
+/package-lock.json
 .npm
 *.log
 npm-debug.log*
@@ -38,9 +42,14 @@ yarn-error.log*
 # Environment & IDE
 .env
 .env.local
+.env.*.local
+frontend/.env.local
+frontend/.env.*.local
 .vscode/
 .idea/
 .DS_Store
 
-# ML Artifacts (keep joblib if committed or generate dynamically)
+# ML & Temporary Artifacts
 ml/*.csv
+qa_*.png
+preview_*.png

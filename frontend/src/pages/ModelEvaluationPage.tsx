@@ -1,316 +1,378 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { RefreshCw, FileText, ShieldCheck, Info } from 'lucide-react';
-import { 
-  ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, 
-  CartesianGrid, Legend 
+import React, { useCallback, useEffect, useState } from 'react';
+import { FileText, Info, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
 } from 'recharts';
-import gsap from 'gsap';
+import { motion } from 'framer-motion';
 import type { ModelEvaluationData } from '../types';
-import { getApiUrl } from '../config/api';
+import { PageHeader } from '../components/common/PageHeader';
+import { apiRequest } from '../config/api';
 
 export const ModelEvaluationPage: React.FC = () => {
   const [data, setData] = useState<ModelEvaluationData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
   const [selectedThreshold, setSelectedThreshold] = useState<number>(0.50);
-  const containerRef = useRef<HTMLDivElement>(null);
 
-  const fetchEvaluation = () => {
-    setLoading(true);
-    fetch(getApiUrl('/api/model/evaluation'))
-      .then((res) => res.json())
-      .then((resData) => {
+  const loadEvaluation = useCallback(async (signal?: AbortSignal, showSpinner = false) => {
+    if (showSpinner) setLoading(true);
+    setError(null);
+    try {
+      const { data: resData } = await apiRequest<ModelEvaluationData>('/api/model/evaluation', { signal });
+      if (!signal?.aborted) {
         setData(resData);
         setLoading(false);
-      })
-      .catch((err) => {
-        console.error('Failed to load model evaluation:', err);
-        setLoading(false);
-      });
-  };
-
-  useEffect(() => {
-    fetchEvaluation();
+      }
+    } catch (err) {
+      if (signal?.aborted) return;
+      console.error('Failed to load model evaluation:', err);
+      setError(err instanceof Error ? err.message : 'Failed to load model evaluation payload.');
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    if (!loading && data && containerRef.current) {
-      gsap.fromTo(
-        containerRef.current.querySelectorAll('.gsap-fade-up'),
-        { opacity: 0, y: 12 },
-        { opacity: 1, y: 0, duration: 0.35, stagger: 0.04, ease: 'power2.out' }
-      );
-    }
-  }, [loading, data]);
+    const controller = new AbortController();
+    void loadEvaluation(controller.signal, false);
+    return () => controller.abort();
+  }, [loadEvaluation]);
 
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="flex items-center space-x-3 font-mono text-xs text-[#8A857C]">
-          <RefreshCw className="w-4 h-4 animate-spin text-[#8B3A2A]" />
-          <span>[ LOADING HELD-OUT EVALUATION METRICS... ]</span>
+        <div className="inline-flex items-center gap-3 px-4 py-2.5 rounded-full bg-white/85 border border-[rgba(22,24,29,0.09)] font-mono text-xs text-[#5A5E67] shadow-xs">
+          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#23479E]" />
+          <span>Loading Held-Out Evaluation Metrics…</span>
         </div>
       </div>
     );
   }
 
-  if (!data) {
+  if (error || !data || !data.held_out_metrics) {
     return (
-      <div className="p-8 text-center font-mono text-xs text-[#8A857C]">
-        <p>Failed to load model evaluation payload.</p>
-        <button onClick={fetchEvaluation} className="mt-4 px-4 py-2 font-mono text-xs font-semibold text-white bg-[#8B3A2A]">
-          RETRY
+      <div className="p-8 text-center rp-surface-elevated space-y-4">
+        <p className="font-mono text-xs text-[#C63636] font-semibold">
+          {error || 'Failed to load model evaluation payload.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => void loadEvaluation(undefined, true)}
+          className="rp-pill-primary px-5 py-2 text-xs font-semibold cursor-pointer"
+        >
+          Retry
         </button>
       </div>
     );
   }
 
-  const { model_version, dataset_name, split_policy, held_out_metrics: m, threshold_curve, model_limitations } = data;
-  const selectedCurvePoint = threshold_curve.find((pt) => Math.abs(pt.threshold - selectedThreshold) < 0.05) || threshold_curve[4];
+  const {
+    model_version,
+    dataset_name,
+    is_synthetic_benchmark,
+    split_policy,
+    held_out_metrics: m,
+    threshold_curve = [],
+    model_limitations = [],
+  } = data;
+
+  const selectedCurvePoint = threshold_curve.find((pt) => Math.abs(pt.threshold - selectedThreshold) < 0.05);
+
+  const totalSamples = m.sample_counts?.total ?? 0;
+  const activePrecision = selectedCurvePoint ? selectedCurvePoint.precision : m.precision;
+  const activeRecall = selectedCurvePoint ? selectedCurvePoint.recall : m.recall;
+  const activeF1 = selectedCurvePoint ? selectedCurvePoint.f1_score : m.f1_score;
+  const activeFP = selectedCurvePoint ? selectedCurvePoint.false_positives : m.confusion_matrix.fp;
+  const activeFN = selectedCurvePoint ? selectedCurvePoint.false_negatives : m.confusion_matrix.fn;
+  const activeTP = selectedCurvePoint?.true_positives ?? (m.sample_counts.fraud_count - activeFN);
+  const activeTN = selectedCurvePoint?.true_negatives ?? (m.sample_counts.legitimate_count - activeFP);
+  const activeAccuracy =
+    selectedCurvePoint?.accuracy ??
+    (totalSamples > 0 ? Math.round(((activeTP + activeTN) / totalSamples) * 10000) / 100 : m.accuracy);
+  const activeFPR =
+    selectedCurvePoint?.false_positive_rate ??
+    (activeFP + activeTN > 0 ? Math.round((activeFP / (activeFP + activeTN)) * 10000) / 100 : m.false_positive_rate);
+  const activeFNR =
+    selectedCurvePoint?.false_negative_rate ??
+    (activeFN + activeTP > 0 ? Math.round((activeFN / (activeFN + activeTP)) * 10000) / 100 : m.false_negative_rate);
+
+  const activeFpCost = selectedCurvePoint ? selectedCurvePoint.estimated_fp_cost : m.business_costs.estimated_fp_cost;
+  const activeFnLoss = selectedCurvePoint ? selectedCurvePoint.estimated_fn_loss : m.business_costs.estimated_fn_loss;
+  const activePrevented =
+    selectedCurvePoint?.prevented_fraud_capital ??
+    Math.max(0, Math.round(((activeTP / Math.max(m.confusion_matrix.tp, 1)) * m.business_costs.prevented_fraud_capital) * 100) / 100);
+  const activeNetSaved =
+    selectedCurvePoint?.net_saved_capital ?? Math.round((activePrevented - activeFpCost) * 100) / 100;
 
   return (
-    <div ref={containerRef} className="space-y-8 pb-12">
-      {/* Header — Technical ML Lab Format */}
-      <div className="gsap-fade-up border-b border-[#2E2E2E] pb-6 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#8B3A2A]">
-            MODEL // EVALUATION
-          </span>
-          <div className="flex items-center space-x-3 font-mono text-[10px]">
-            <span className="text-[#8A857C]">VER: <strong className="text-[#C8C4BC]">{model_version}</strong></span>
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-8 pb-12"
+    >
+      <PageHeader
+        eyebrow="Model Intelligence // Held-Out Benchmark"
+        eyebrowTone="cobalt"
+        title="Model Evaluation & Thresholds"
+        description={`Programmatic held-out evaluation on an untouched 15% synthetic split (${totalSamples.toLocaleString()} samples) at threshold ${selectedThreshold.toFixed(2)}.`}
+        actions={
+          <>
+            <span className="px-3.5 py-2 rounded-full bg-white/85 border border-[rgba(22,24,29,0.09)] font-mono text-[11px] text-[#5A5E67]">
+              Ver: <strong className="text-[#16181D]">{model_version}</strong> · {split_policy}
+            </span>
             <button
-              onClick={fetchEvaluation}
-              className="px-2.5 py-1 text-[#C8C4BC] bg-[#242424] hover:bg-[#2A2A2A] border border-[#3A3A3A] cursor-pointer"
+              type="button"
+              onClick={() => void loadEvaluation(undefined, true)}
+              className="rp-pill-secondary px-4 py-2 text-xs font-semibold cursor-pointer"
             >
-              RELOAD METRICS
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Reload Metrics</span>
             </button>
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#F0ECE1] font-sans">
-              HELD-OUT TEST SET<br />MODEL EVALUATION
-            </h1>
-            <p className="text-xs text-[#8A857C] mt-2 max-w-2xl leading-relaxed font-sans">
-              Programmatic performance measured on an untouched 15% held-out test split ({m.sample_counts.total.toLocaleString()} samples). Calculated directly from real predictions.
+      {/* Synthetic Benchmark Disclosure Bar */}
+      <div className="rp-surface px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 font-mono text-xs">
+        <div className="flex flex-wrap items-center gap-2.5 text-[#5A5E67]">
+          <FileText className="w-4 h-4 text-[#23479E]" />
+          <span>
+            Dataset: <strong className="text-[#16181D]">{dataset_name}</strong>
+          </span>
+          {is_synthetic_benchmark !== false && (
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#B46914]/12 text-[#8E510C] border border-[#B46914]/25">
+              Synthetic Benchmark (Demo Only)
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2 text-[#5A5E67]">
+          <ShieldCheck className="w-4 h-4 text-[#157A57]" />
+          <span>
+            Evaluation Set: <strong className="text-[#16181D]">{totalSamples}</strong> ({m.sample_counts.fraud_count} Fraud /{' '}
+            {m.sample_counts.legitimate_count} Legitimate)
+          </span>
+        </div>
+      </div>
+
+      {/* Obsidian Threshold Calibration Chamber + Asymmetric Metric Overview */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="lg:col-span-5 rp-surface-obsidian p-6 sm:p-7 flex flex-col justify-between space-y-6">
+          <div className="space-y-2">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E8A964] block">
+              Active Inspection Threshold
+            </span>
+            <h2 className="font-display text-2xl font-semibold text-[#F6F4F0]">
+              Decision Boundary Calibration
+            </h2>
+            <p className="text-xs text-[#A1A5AE] leading-relaxed">
+              Select a probability threshold to recalculate Precision, Recall, Confusion Matrix, and Financial Impact live.
             </p>
           </div>
 
-          <div className="font-mono text-xs text-right border-l-2 border-[#8B3A2A] pl-4 py-1">
-            <div className="text-[10px] text-[#706B63] uppercase">SPLIT POLICY</div>
-            <div className="text-[#C8C4BC] font-bold">{split_policy}</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Dataset & Split Info Strip */}
-      <div className="gsap-fade-up bg-[#202020] p-3 border border-[#2E2E2E] flex flex-wrap items-center justify-between gap-4 font-mono text-xs">
-        <div className="flex items-center space-x-2 text-[#8A857C]">
-          <FileText className="w-3.5 h-3.5 text-[#8B3A2A]" />
-          <span>Dataset: <strong className="text-[#C8C4BC]">{dataset_name}</strong></span>
-        </div>
-        <div className="flex items-center space-x-2 text-[#8A857C]">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#4E8752]" />
-          <span>Evaluation Set: <strong className="text-[#C8C4BC]">{m.sample_counts.total} samples</strong> ({m.sample_counts.fraud_count} Fraud / {m.sample_counts.legitimate_count} Legitimate)</span>
-        </div>
-      </div>
-
-      {/* Primary Technical Metrics Grid */}
-      <div className="gsap-fade-up grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 py-2 border-b border-[#2E2E2E] font-mono">
-        <div className="space-y-1">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-[#706B63] block">PRECISION</span>
-          <div className="text-4xl font-extrabold text-[#C8C4BC]">{m.precision}%</div>
-          <p className="text-[10px] text-[#706B63] pt-1 font-sans">
-            True positive fraud proportion among model alerts.
-          </p>
-        </div>
-
-        <div className="space-y-1 sm:border-l border-[#2E2E2E] sm:pl-6">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-[#706B63] block">RECALL</span>
-          <div className="text-4xl font-extrabold text-[#4E8752]">{m.recall}%</div>
-          <p className="text-[10px] text-[#706B63] pt-1 font-sans">
-            Sensitivity ratio of actual fraud caught.
-          </p>
-        </div>
-
-        <div className="space-y-1 lg:border-l border-[#2E2E2E] lg:pl-6">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-[#706B63] block">F1 SCORE</span>
-          <div className="text-4xl font-extrabold text-[#C8C4BC]">{m.f1_score}%</div>
-          <p className="text-[10px] text-[#706B63] pt-1 font-sans">
-            Harmonic balance of precision and recall.
-          </p>
-        </div>
-
-        <div className="space-y-1 sm:border-l border-[#2E2E2E] sm:pl-6">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-[#706B63] block">ACCURACY</span>
-          <div className="text-4xl font-extrabold text-[#F0ECE1]">{m.accuracy}%</div>
-          <p className="text-[10px] text-[#706B63] pt-1 font-sans">
-            FPR: <span className="text-[#C8C4BC] font-bold">{m.false_positive_rate}%</span> | FNR: <span className="text-[#C8C4BC] font-bold">{m.false_negative_rate}%</span>
-          </p>
-        </div>
-      </div>
-
-      {/* Grid: Confusion Matrix & Financial Cost Impact */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Confusion Matrix Section */}
-        <div className="gsap-fade-up bg-[#202020] p-5 border border-[#2E2E2E] space-y-4">
-          <div className="flex items-center justify-between border-b border-[#2A2A2A] pb-3">
-            <div>
-              <span className="font-mono text-[10px] text-[#8B3A2A] uppercase font-bold block">[ MATRIX // CONFUSION ]</span>
-              <h3 className="font-bold text-[#F0ECE1] text-sm font-sans mt-0.5">Programmatic 2x2 Evaluation Matrix</h3>
-            </div>
-            <span className="font-mono text-[10px] text-[#706B63]">THRESHOLD = 0.50</span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 font-mono text-xs">
-            {/* True Positive */}
-            <div className="p-3.5 bg-[#141414] border-l-2 border-[#4E8752] space-y-1">
-              <div className="text-[#4E8752] font-bold text-[11px]">TRUE POSITIVE</div>
-              <div className="text-3xl font-extrabold text-[#F0ECE1]">{m.confusion_matrix.tp}</div>
-              <p className="text-[10px] text-[#706B63] font-sans">Fraud correctly caught and blocked.</p>
-            </div>
-
-            {/* False Positive */}
-            <div className="p-3.5 bg-[#141414] border-l-2 border-[#C28E38] space-y-1">
-              <div className="text-[#C28E38] font-bold text-[11px]">FALSE POSITIVE</div>
-              <div className="text-3xl font-extrabold text-[#F0ECE1]">{m.confusion_matrix.fp}</div>
-              <p className="text-[10px] text-[#706B63] font-sans">Legitimate payments flagged.</p>
-            </div>
-
-            {/* False Negative */}
-            <div className="p-3.5 bg-[#141414] border-l-2 border-[#A84332] space-y-1">
-              <div className="text-[#A84332] font-bold text-[11px]">FALSE NEGATIVE</div>
-              <div className="text-3xl font-extrabold text-[#F0ECE1]">{m.confusion_matrix.fn}</div>
-              <p className="text-[10px] text-[#706B63] font-sans">Missed fraud (chargeback loss).</p>
-            </div>
-
-            {/* True Negative */}
-            <div className="p-3.5 bg-[#141414] border-l-2 border-[#706B63] space-y-1">
-              <div className="text-[#8A857C] font-bold text-[11px]">TRUE NEGATIVE</div>
-              <div className="text-3xl font-extrabold text-[#F0ECE1]">{m.confusion_matrix.tn}</div>
-              <p className="text-[10px] text-[#706B63] font-sans">Legitimate payments approved.</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Business Cost Analysis */}
-        <div className="gsap-fade-up bg-[#202020] p-5 border border-[#2E2E2E] space-y-4">
-          <div className="flex items-center justify-between border-b border-[#2A2A2A] pb-3">
-            <div>
-              <span className="font-mono text-[10px] text-[#8B3A2A] uppercase font-bold block">[ IMPACT // FINANCIAL ]</span>
-              <h3 className="font-bold text-[#F0ECE1] text-sm font-sans mt-0.5">Estimated Business Loss Analysis</h3>
-            </div>
-            <span className="font-mono text-[10px] text-[#4E8752] border border-[#4E8752]/30 px-2 py-0.5">BENCHMARK EVALUATION</span>
-          </div>
-
-          <div className="space-y-3 font-mono text-xs">
-            <div className="p-3 bg-[#141414] border border-[#2E2E2E] space-y-1">
-              <div className="flex justify-between font-bold text-[#C28E38]">
-                <span>Estimated False-Positive Friction</span>
-                <span>${m.business_costs.estimated_fp_cost.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-              </div>
-              <p className="text-[10px] text-[#706B63] font-sans">
-                {m.confusion_matrix.fp} FP(s) × avg payment value ${m.business_costs.avg_legitimate_amount}.
-              </p>
-            </div>
-
-            <div className="p-3 bg-[#141414] border border-[#2E2E2E] space-y-1">
-              <div className="flex justify-between font-bold text-[#A84332]">
-                <span>Estimated Uncaught Fraud Loss</span>
-                <span>${m.business_costs.estimated_fn_loss.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-              </div>
-              <p className="text-[10px] text-[#706B63] font-sans">
-                {m.confusion_matrix.fn} FN(s) × avg fraud value ${m.business_costs.avg_fraud_amount}.
-              </p>
-            </div>
-
-            <div className="p-3 bg-[#141414] border-l-2 border-[#4E8752] space-y-1">
-              <div className="flex justify-between font-bold text-[#4E8752] text-sm">
-                <span>NET SAVED MERCHANT CAPITAL</span>
-                <span>${m.business_costs.net_saved_capital.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-              </div>
-              <p className="text-[10px] text-[#706B63] font-sans">
-                Total fraud prevented (${m.business_costs.prevented_fraud_capital.toLocaleString()}) minus FP friction.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Threshold Tradeoff Chart */}
-      <div className="gsap-fade-up bg-[#202020] p-5 border border-[#2E2E2E] space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#2A2A2A] pb-3">
-          <div>
-            <span className="font-mono text-[10px] text-[#8B3A2A] uppercase font-bold block">[ TRADEOFF // THRESHOLD ]</span>
-            <h3 className="font-bold text-[#F0ECE1] text-sm font-sans mt-0.5">Decision Threshold Tradeoff Visualization</h3>
-          </div>
-
-          <div className="flex items-center space-x-2 font-mono text-xs">
-            <span className="text-[#706B63]">THRESHOLD:</span>
+          <label htmlFor="model-threshold-select" className="block space-y-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#868A93] block">
+              Classification Cutoff
+            </span>
             <select
+              id="model-threshold-select"
+              name="threshold"
               value={selectedThreshold}
               onChange={(e) => setSelectedThreshold(parseFloat(e.target.value))}
-              className="bg-[#141414] border border-[#2E2E2E] text-xs py-1 px-2.5 text-[#C8C4BC] font-bold cursor-pointer"
+              className="w-full rounded-full bg-white/10 border border-white/20 text-sm py-3 px-5 text-[#F6F4F0] font-mono font-semibold cursor-pointer focus:outline-none focus:border-[#88A9F2]"
             >
               {threshold_curve.map((pt) => (
-                <option key={pt.threshold} value={pt.threshold}>
-                  {pt.threshold.toFixed(2)}
+                <option key={pt.threshold} value={pt.threshold} className="bg-[#16181D] text-[#F6F4F0]">
+                  Threshold {pt.threshold.toFixed(2)}
                 </option>
               ))}
             </select>
+          </label>
+        </div>
+
+        <div className="lg:col-span-7 rp-surface-elevated p-6 sm:p-7 grid grid-cols-2 sm:grid-cols-4 gap-5 items-center">
+          <div className="space-y-1">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#868A93] block">
+              Precision @ {selectedThreshold.toFixed(2)}
+            </span>
+            <div className="font-display text-3xl sm:text-4xl font-semibold text-[#16181D]">
+              {activePrecision}%
+            </div>
+            <p className="text-[11px] text-[#5A5E67]">True fraud share</p>
+          </div>
+
+          <div className="space-y-1">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#868A93] block">
+              Recall @ {selectedThreshold.toFixed(2)}
+            </span>
+            <div className="font-display text-3xl sm:text-4xl font-semibold text-[#157A57]">
+              {activeRecall}%
+            </div>
+            <p className="text-[11px] text-[#5A5E67]">Fraud capture ratio</p>
+          </div>
+
+          <div className="space-y-1">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#868A93] block">
+              F1 Score @ {selectedThreshold.toFixed(2)}
+            </span>
+            <div className="font-display text-3xl sm:text-4xl font-semibold text-[#23479E]">
+              {activeF1}%
+            </div>
+            <p className="text-[11px] text-[#5A5E67]">Harmonic balance</p>
+          </div>
+
+          <div className="space-y-1">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#868A93] block">
+              Accuracy
+            </span>
+            <div className="font-display text-3xl sm:text-4xl font-semibold text-[#16181D]">
+              {activeAccuracy}%
+            </div>
+            <p className="font-mono text-[10px] text-[#5A5E67]">
+              FPR {activeFPR}% · FNR {activeFNR}%
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Confusion Matrix & Illustrative Cost Analysis */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="rp-surface-elevated p-6 space-y-4">
+          <div className="flex items-center justify-between border-b border-[rgba(22,24,29,0.08)] pb-3">
+            <div>
+              <span className="font-mono text-[10px] text-[#23479E] uppercase font-semibold tracking-wider block">
+                Confusion Matrix
+              </span>
+              <h2 className="font-display text-2xl font-semibold text-[#16181D] mt-0.5">
+                2x2 Evaluation Matrix
+              </h2>
+            </div>
+            <span className="px-3 py-1 rounded-full bg-[#F1EEE8] font-mono text-[11px] font-semibold text-[#16181D]">
+              t = {selectedThreshold.toFixed(2)}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3.5 font-mono">
+            <div className="p-4 rounded-2xl bg-[#157A57]/8 border border-[#157A57]/20 space-y-1">
+              <div className="text-[#116346] font-semibold text-[10px] uppercase">True Positive</div>
+              <div className="font-display text-3xl font-semibold text-[#16181D]">{activeTP}</div>
+              <p className="text-[11px] text-[#5A5E67] font-sans">Fraud correctly caught.</p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#B46914]/8 border border-[#B46914]/20 space-y-1">
+              <div className="text-[#8E510C] font-semibold text-[10px] uppercase">False Positive</div>
+              <div className="font-display text-3xl font-semibold text-[#16181D]">{activeFP}</div>
+              <p className="text-[11px] text-[#5A5E67] font-sans">Legitimate payments flagged.</p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#C63636]/8 border border-[#C63636]/20 space-y-1">
+              <div className="text-[#A82828] font-semibold text-[10px] uppercase">False Negative</div>
+              <div className="font-display text-3xl font-semibold text-[#16181D]">{activeFN}</div>
+              <p className="text-[11px] text-[#5A5E67] font-sans">Missed fraud cases.</p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#F1EEE8] border border-[rgba(22,24,29,0.08)] space-y-1">
+              <div className="text-[#5A5E67] font-semibold text-[10px] uppercase">True Negative</div>
+              <div className="font-display text-3xl font-semibold text-[#16181D]">{activeTN}</div>
+              <p className="text-[11px] text-[#5A5E67] font-sans">Legitimate payments cleared.</p>
+            </div>
           </div>
         </div>
 
-        {/* Selected Threshold Inspection Pill */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#141414] p-3 border border-[#2E2E2E] font-mono text-xs">
-          <div>
-            <span className="text-[#706B63] block text-[9px] uppercase">Precision</span>
-            <span className="font-bold text-[#C8C4BC] text-sm">{selectedCurvePoint.precision}%</span>
+        <div className="rp-surface-elevated p-6 space-y-4">
+          <div className="flex items-center justify-between border-b border-[rgba(22,24,29,0.08)] pb-3">
+            <div>
+              <span className="font-mono text-[10px] text-[#157A57] uppercase font-semibold tracking-wider block">
+                Financial Impact
+              </span>
+              <h2 className="font-display text-2xl font-semibold text-[#16181D] mt-0.5">
+                Illustrative Synthetic Cost Analysis
+              </h2>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#B46914]/12 text-[#8E510C] font-mono text-[10px] font-semibold">
+              Synthetic Split
+            </span>
           </div>
-          <div>
-            <span className="text-[#706B63] block text-[9px] uppercase">Recall</span>
-            <span className="font-bold text-[#4E8752] text-sm">{selectedCurvePoint.recall}%</span>
-          </div>
-          <div>
-            <span className="text-[#706B63] block text-[9px] uppercase">False Positives</span>
-            <span className="font-bold text-[#C28E38] text-sm">{selectedCurvePoint.false_positives}</span>
-          </div>
-          <div>
-            <span className="text-[#706B63] block text-[9px] uppercase">False Negatives</span>
-            <span className="font-bold text-[#A84332] text-sm">{selectedCurvePoint.false_negatives}</span>
+
+          <div className="space-y-3 text-xs">
+            <div className="p-4 rounded-2xl bg-[#F6F4F0] border border-[rgba(22,24,29,0.08)] space-y-1">
+              <div className="flex justify-between font-mono font-semibold text-[#8E510C]">
+                <span>Estimated False-Positive Friction</span>
+                <span>${activeFpCost.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+              </div>
+              <p className="text-[11px] text-[#5A5E67]">
+                {activeFP} FP(s) × avg legitimate value ${m.business_costs.avg_legitimate_amount}.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#F6F4F0] border border-[rgba(22,24,29,0.08)] space-y-1">
+              <div className="flex justify-between font-mono font-semibold text-[#A82828]">
+                <span>Estimated Uncaught Fraud Loss</span>
+                <span>${activeFnLoss.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+              </div>
+              <p className="text-[11px] text-[#5A5E67]">
+                {activeFN} FN(s) on synthetic test split (avg fraud ${m.business_costs.avg_fraud_amount}).
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#157A57]/10 border border-[#157A57]/25 space-y-1">
+              <div className="flex justify-between font-mono font-semibold text-[#0F5D42] text-sm">
+                <span>Net Saved Synthetic Capital</span>
+                <span>${activeNetSaved.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+              </div>
+              <p className="text-[11px] text-[#5A5E67]">
+                Fraud prevented (${activePrevented.toLocaleString(undefined, { minimumFractionDigits: 2 })}) minus FP friction.
+              </p>
+            </div>
           </div>
         </div>
+      </div>
 
-        {/* Recharts Curve */}
+      {/* Decision Threshold Tradeoff Chart */}
+      <div className="rp-surface-elevated p-6 space-y-4">
+        <div className="border-b border-[rgba(22,24,29,0.08)] pb-3">
+          <span className="font-mono text-[10px] text-[#23479E] uppercase font-semibold tracking-wider block">
+            Threshold Sweep
+          </span>
+          <h2 className="font-display text-2xl font-semibold text-[#16181D] mt-0.5">
+            Decision Threshold Tradeoff Curve
+          </h2>
+        </div>
+
         <div className="h-64 pt-2">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={threshold_curve}>
-              <CartesianGrid strokeDasharray="2 2" vertical={false} stroke="#2E2E2E" />
-              <XAxis dataKey="threshold" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#706B63', fontFamily: 'JetBrains Mono' }} />
-              <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#706B63', fontFamily: 'JetBrains Mono' }} domain={[0, 100]} />
-              <Tooltip contentStyle={{ backgroundColor: '#141414', borderRadius: '0px', border: '1px solid #3A3A3A', color: '#C8C4BC', fontSize: '11px', fontFamily: 'JetBrains Mono' }} />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(22,24,29,0.08)" />
+              <XAxis dataKey="threshold" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#868A93', fontFamily: 'IBM Plex Mono' }} />
+              <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#868A93', fontFamily: 'IBM Plex Mono' }} domain={[0, 100]} />
+              <Tooltip contentStyle={{ backgroundColor: '#16181D', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.12)', color: '#F6F4F0', fontSize: '11px', fontFamily: 'IBM Plex Mono' }} />
               <Legend verticalAlign="top" height={36} />
-              <Line type="monotone" dataKey="precision" stroke="#8B3A2A" strokeWidth={2} name="Precision (%)" />
-              <Line type="monotone" dataKey="recall" stroke="#4E8752" strokeWidth={2} name="Recall (%)" />
-              <Line type="monotone" dataKey="f1_score" stroke="#C28E38" strokeWidth={2} name="F1 Score (%)" />
+              <Line isAnimationActive={false} type="monotone" dataKey="precision" stroke="#C63636" strokeWidth={2.2} name="Precision (%)" />
+              <Line isAnimationActive={false} type="monotone" dataKey="recall" stroke="#157A57" strokeWidth={2.2} name="Recall (%)" />
+              <Line isAnimationActive={false} type="monotone" dataKey="f1_score" stroke="#23479E" strokeWidth={2.2} name="F1 Score (%)" />
             </LineChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      {/* Limitations Section */}
-      <div className="gsap-fade-up bg-[#202020] p-5 border border-[#2E2E2E] space-y-3">
-        <h3 className="font-bold text-xs flex items-center gap-2 text-[#C28E38] font-mono uppercase">
-          <Info className="w-4 h-4" />
-          <span>Model Scope & Limitation Disclosures</span>
-        </h3>
-
-        <ul className="space-y-1.5 text-xs text-[#8A857C] list-disc list-inside leading-relaxed font-mono">
+      {/* Disclosures */}
+      <div className="rp-surface p-6 space-y-3">
+        <h2 className="font-mono text-xs font-semibold flex items-center gap-2 text-[#16181D] uppercase tracking-wider">
+          <Info className="w-4 h-4 text-[#23479E]" />
+          <span>Model Scope &amp; Synthetic Data Disclosures</span>
+        </h2>
+        <ul className="space-y-1.5 text-xs text-[#5A5E67] list-disc list-inside leading-relaxed">
           {model_limitations.map((lim, idx) => (
             <li key={idx}>{lim}</li>
           ))}
         </ul>
       </div>
-    </div>
+    </motion.div>
   );
 };

@@ -1,6 +1,6 @@
 import datetime
-from typing import List, Optional, Any, Dict
-from pydantic import BaseModel, Field
+from typing import List, Optional, Any, Dict, Literal
+from pydantic import BaseModel, Field, ConfigDict
 
 # Signal & Rule Schemas
 class RiskSignalSchema(BaseModel):
@@ -31,17 +31,17 @@ class InvestigationSchema(BaseModel):
 
 # Transaction Schemas
 class TransactionCreate(BaseModel):
-    amount: float
-    currency: str = "USD"
-    customer_id: str
-    merchant_name: str
-    payment_method: str
-    device_id: str
-    ip_address: str
-    location_city: str
-    location_country: str
-    velocity_last_24h: int = 1
-    failed_attempts_24h: int = 0
+    amount: float = Field(..., gt=0, le=10_000_000)
+    currency: str = Field(default="USD", min_length=3, max_length=10)
+    customer_id: str = Field(..., min_length=1, max_length=50)
+    merchant_name: str = Field(..., min_length=1, max_length=100)
+    payment_method: str = Field(..., min_length=1, max_length=50)
+    device_id: str = Field(..., min_length=1, max_length=100)
+    ip_address: str = Field(..., min_length=3, max_length=50)
+    location_city: str = Field(..., min_length=1, max_length=100)
+    location_country: str = Field(..., min_length=2, max_length=100)
+    velocity_last_24h: int = Field(default=1, ge=0, le=10_000)
+    failed_attempts_24h: int = Field(default=0, ge=0, le=1_000)
 
 class TransactionResponse(BaseModel):
     id: int
@@ -64,8 +64,7 @@ class TransactionResponse(BaseModel):
     confidence: float
     is_simulated: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Detailed Investigation Page Response Schema
 class DetailedInvestigationResponse(BaseModel):
@@ -76,15 +75,16 @@ class DetailedInvestigationResponse(BaseModel):
     confidence: float
     ml_anomaly_score: float
     ml_feature_importances: Dict[str, float]
+    score_breakdown: Optional[Dict[str, Any]] = None
     signals: List[RiskSignalSchema]
     rules: List[RuleExecutionSchema]
     investigation: InvestigationSchema
 
 # Review Queue Schemas
 class ReviewDecisionRequest(BaseModel):
-    decision: str  # APPROVED, BLOCKED, VERIFICATION_REQUESTED
-    notes: Optional[str] = None
-    reviewer_name: str = "Risk Ops Specialist"
+    decision: Literal["APPROVED", "BLOCKED", "VERIFICATION_REQUESTED"]
+    notes: Optional[str] = Field(default=None, max_length=1000)
+    reviewer_name: str = Field(default="Risk Ops Specialist", min_length=1, max_length=100)
 
 class ReviewQueueItemResponse(BaseModel):
     id: int
@@ -97,8 +97,7 @@ class ReviewQueueItemResponse(BaseModel):
     reviewed_at: Optional[datetime.datetime]
     transaction: TransactionResponse
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Audit Log Response Schema
 class AuditLogResponse(BaseModel):
@@ -116,25 +115,24 @@ class AuditLogResponse(BaseModel):
     notes: Optional[str]
     system_version: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Simulation Request Schema
 class SimulationRequest(BaseModel):
-    scenario_id: Optional[str] = None  # e.g., "SCENARIO_NORMAL", "SCENARIO_HIGH_VAL", etc.
-    amount: float = 1250.00
-    currency: str = "USD"
-    customer_id: str = "CUST-9021"
-    merchant_name: str = "Global Luxe Tech"
-    payment_method: str = "CREDIT_CARD"
-    device_id: str = "DEV-NEW-8832"
-    ip_address: str = "185.220.101.4"
-    location_city: str = "Bucharest"
-    location_country: str = "RO"
-    velocity_last_24h: int = 6
-    failed_attempts_24h: int = 3
-    customer_account_age_days: int = 15
-    customer_baseline_avg_amount: float = 145.0
+    scenario_id: Optional[str] = Field(default=None, max_length=64)  # e.g., "SCENARIO_NORMAL", "SCENARIO_HIGH_VAL", etc.
+    amount: float = Field(default=1250.00, gt=0, le=10_000_000)
+    currency: str = Field(default="USD", min_length=3, max_length=10)
+    customer_id: str = Field(default="CUST-9021", min_length=1, max_length=50)
+    merchant_name: str = Field(default="Global Luxe Tech", min_length=1, max_length=100)
+    payment_method: str = Field(default="CREDIT_CARD", min_length=1, max_length=50)
+    device_id: str = Field(default="DEV-NEW-8832", min_length=1, max_length=100)
+    ip_address: str = Field(default="185.220.101.4", min_length=3, max_length=50)
+    location_city: str = Field(default="Bucharest", min_length=1, max_length=100)
+    location_country: str = Field(default="RO", min_length=2, max_length=100)
+    velocity_last_24h: int = Field(default=6, ge=0, le=10_000)
+    failed_attempts_24h: int = Field(default=3, ge=0, le=1_000)
+    customer_account_age_days: int = Field(default=15, ge=0, le=36_500)
+    customer_baseline_avg_amount: float = Field(default=145.0, gt=0, le=10_000_000)
 
 # Dashboard Aggregated Stats
 class DashboardStatsResponse(BaseModel):
@@ -144,6 +142,8 @@ class DashboardStatsResponse(BaseModel):
     blocked_count: int
     fraud_rate: float  # Percentage (e.g., 4.2%)
     total_volume: float
+    settled_volume: Optional[float] = None
+    blocked_volume: Optional[float] = None
     amount_at_risk: float
     avg_risk_score: float
     risk_trend: List[Dict[str, Any]]
@@ -154,8 +154,8 @@ class DashboardStatsResponse(BaseModel):
 
 # AI Chat Assistant Schemas
 class ChatMessageRequest(BaseModel):
-    transaction_id: str
-    question: str
+    transaction_id: str = Field(..., min_length=1, max_length=50)
+    question: str = Field(..., min_length=1, max_length=1000)
 
 class ChatMessageResponse(BaseModel):
     answer: str

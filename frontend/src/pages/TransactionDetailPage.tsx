@@ -1,360 +1,457 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { 
-  ArrowLeft, MessageSquare, Send, RefreshCw, Terminal
-} from 'lucide-react';
-import gsap from 'gsap';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, MessageSquare, RefreshCw, Send, Terminal, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 import type { DetailedInvestigationResponse } from '../types';
-import { RiskLevelBadge, DecisionBadge } from '../components/common/RiskBadge';
-import { getApiUrl } from '../config/api';
+import { DecisionBadge, RiskLevelBadge } from '../components/common/RiskBadge';
+import { apiRequest } from '../config/api';
 
 export const TransactionDetailPage: React.FC = () => {
   const { transactionId } = useParams<{ transactionId: string }>();
   const navigate = useNavigate();
-  const containerRef = useRef<HTMLDivElement>(null);
 
   const [data, setData] = useState<DetailedInvestigationResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // AI Assistant Chat Drawer State
   const [chatOpen, setChatOpen] = useState<boolean>(false);
   const [messages, setMessages] = useState<Array<{ sender: 'user' | 'assistant'; text: string; sources?: string[] }>>([]);
   const [inputQuestion, setInputQuestion] = useState<string>('');
   const [chatLoading, setChatLoading] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (!transactionId) return;
-    setLoading(true);
-    fetch(getApiUrl(`/api/investigations/${transactionId}`))
-      .then((res) => res.json())
-      .then((resData) => {
-        setData(resData);
-        setLoading(false);
-      })
-      .catch((err) => {
+  const loadInvestigation = useCallback(
+    async (signal?: AbortSignal, showSpinner = false) => {
+      if (!transactionId) return;
+      if (showSpinner) setLoading(true);
+      setError(null);
+      try {
+        const { data: resData } = await apiRequest<DetailedInvestigationResponse>(
+          `/api/investigations/${encodeURIComponent(transactionId)}`,
+          { signal }
+        );
+        if (!signal?.aborted) {
+          setData(resData);
+          setLoading(false);
+        }
+      } catch (err) {
+        if (signal?.aborted) return;
         console.error('Failed to load investigation details:', err);
+        setError(err instanceof Error ? err.message : 'Transaction payload could not be loaded.');
         setLoading(false);
-      });
-  }, [transactionId]);
+      }
+    },
+    [transactionId]
+  );
 
   useEffect(() => {
-    if (!loading && data && containerRef.current) {
-      gsap.fromTo(
-        containerRef.current.querySelectorAll('.gsap-fade-up'),
-        { opacity: 0, y: 12 },
-        { opacity: 1, y: 0, duration: 0.35, stagger: 0.04, ease: 'power2.out' }
-      );
-    }
-  }, [loading, data]);
+    const controller = new AbortController();
+    void loadInvestigation(controller.signal, false);
+    return () => controller.abort();
+  }, [loadInvestigation]);
 
-  const handleSendChat = () => {
-    if (!inputQuestion.trim() || !transactionId) return;
-    const q = inputQuestion.trim();
-    setInputQuestion('');
+  useEffect(() => {
+    if (!chatOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setChatOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [chatOpen]);
+
+  const handleSendChat = async (overrideQuestion?: string) => {
+    const raw = overrideQuestion ?? inputQuestion;
+    if (!raw.trim() || !transactionId || chatLoading) return;
+    const q = raw.trim();
+    if (!overrideQuestion) setInputQuestion('');
     setMessages((prev) => [...prev, { sender: 'user', text: q }]);
     setChatLoading(true);
 
-    fetch(getApiUrl(`/api/investigations/${transactionId}/chat`), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transaction_id: transactionId, question: q }),
-    })
-      .then((res) => res.json())
-      .then((resData) => {
-        setMessages((prev) => [
-          ...prev,
-          { sender: 'assistant', text: resData.answer, sources: resData.source_context_used },
-        ]);
-        setChatLoading(false);
-      })
-      .catch(() => {
-        setMessages((prev) => [
-          ...prev,
-          { sender: 'assistant', text: 'Error executing investigation query. Please try again.' },
-        ]);
-        setChatLoading(false);
-      });
+    try {
+      const { data: resData } = await apiRequest<{ answer: string; source_context_used?: string[] }>(
+        `/api/investigations/${encodeURIComponent(transactionId)}/chat`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ transaction_id: transactionId, question: q }),
+        }
+      );
+      setMessages((prev) => [
+        ...prev,
+        { sender: 'assistant', text: resData.answer, sources: resData.source_context_used || [] },
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          sender: 'assistant',
+          text: err instanceof Error ? err.message : 'Error executing investigation query. Please try again.',
+        },
+      ]);
+    } finally {
+      setChatLoading(false);
+    }
   };
 
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="flex items-center space-x-3 text-[#8A857C] font-mono text-xs">
-          <RefreshCw className="w-4 h-4 animate-spin text-[#8B3A2A]" />
-          <span>[ RETRIEVING INVESTIGATION DOSSIER... ]</span>
+        <div className="inline-flex items-center gap-3 px-4 py-2.5 rounded-full bg-white/85 border border-[rgba(22,24,29,0.09)] font-mono text-xs text-[#5A5E67] shadow-xs">
+          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#23479E]" />
+          <span>Retrieving Investigation Dossier…</span>
         </div>
       </div>
     );
   }
 
-  if (!data) {
+  if (error || !data || !data.transaction) {
     return (
-      <div className="p-8 text-center font-mono text-xs text-[#8A857C]">
-        <p>Transaction payload not found in system database.</p>
-        <button onClick={() => navigate('/transactions')} className="mt-4 px-3 py-1.5 font-mono text-xs text-[#C8C4BC] bg-[#242424] border border-[#3A3A3A]">
-          RETURN TO TRANSACTIONS
-        </button>
+      <div className="p-8 text-center rp-surface-elevated space-y-4">
+        <p className="font-mono text-xs text-[#C63636] font-semibold">
+          {error || 'Transaction payload not found in system database.'}
+        </p>
+        <div className="flex justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => void loadInvestigation(undefined, true)}
+            className="rp-pill-primary px-5 py-2 text-xs font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/transactions')}
+            className="rp-pill-secondary px-5 py-2 text-xs font-semibold cursor-pointer"
+          >
+            Return to Ledger
+          </button>
+        </div>
       </div>
     );
   }
 
-  const { transaction: tx, risk_score, risk_level, decision, confidence, ml_anomaly_score, ml_feature_importances, signals, rules, investigation: inv } = data;
+  const {
+    transaction: tx,
+    risk_score,
+    risk_level,
+    decision,
+    confidence,
+    ml_anomaly_score,
+    ml_feature_importances = {},
+    score_breakdown,
+    signals = [],
+    rules = [],
+    investigation: inv,
+  } = data;
 
   return (
-    <div ref={containerRef} className="space-y-8 pb-12">
-      {/* Navigation Header */}
-      <div className="gsap-fade-up border-b border-[#2E2E2E] pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 font-mono">
-        <div className="flex items-center space-x-3">
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-8 pb-12"
+    >
+      {/* Dossier Header */}
+      <div className="border-b border-[rgba(22,24,29,0.1)] pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
           <button
+            type="button"
+            aria-label="Back to transactions ledger"
             onClick={() => navigate('/transactions')}
-            className="p-1.5 bg-[#202020] border border-[#2E2E2E] hover:bg-[#2A2A2A] transition-colors cursor-pointer text-[#C8C4BC]"
+            className="w-10 h-10 rounded-full bg-white border border-[rgba(22,24,29,0.14)] flex items-center justify-center text-[#16181D] hover:border-[#16181D] transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <span className="text-[10px] text-[#8B3A2A] uppercase font-bold block">[ AI INVESTIGATOR // ANALYSIS ]</span>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-xl font-bold text-[#F0ECE1]">{tx.transaction_id}</h1>
+            <span className="font-mono text-[10px] text-[#23479E] uppercase font-semibold tracking-[0.16em] block">
+              Investigation Dossier
+            </span>
+            <div className="flex items-center gap-2.5 mt-0.5">
+              <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#16181D] leading-none">
+                {tx.transaction_id}
+              </h1>
               {tx.is_simulated && (
-                <span className="px-1.5 py-0.2 text-[9px] font-bold bg-[#8B3A2A]/20 text-[#8B3A2A] border border-[#8B3A2A]/40">
-                  SANDBOX
+                <span className="px-2.5 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-[#23479E]/10 text-[#23479E]">
+                  Sandbox
                 </span>
               )}
             </div>
           </div>
         </div>
 
-        <button
+        <motion.button
+          type="button"
+          whileHover={{ y: -1 }}
+          whileTap={{ scale: 0.98 }}
           onClick={() => setChatOpen(true)}
-          className="inline-flex items-center space-x-2 px-3.5 py-1.5 bg-[#8B3A2A] hover:bg-[#A34533] text-white text-xs font-semibold tracking-wider transition-colors cursor-pointer border border-[#A34533]/40 self-start sm:self-auto"
+          className="rp-pill-primary px-5 py-2.5 text-xs font-semibold cursor-pointer self-start sm:self-auto"
         >
           <MessageSquare className="w-3.5 h-3.5" />
-          <span>ASK AI ASSISTANT</span>
-        </button>
+          <span>Ask AI Assistant</span>
+        </motion.button>
       </div>
 
-      {/* Main Score Banner — Technical Poster Readouts */}
-      <div className="gsap-fade-up bg-[#202020] p-6 border border-[#2E2E2E] grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 items-center font-mono">
+      {/* Obsidian Verdict Banner */}
+      <div className="rp-surface-obsidian p-6 sm:p-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-center">
         <div className="space-y-1">
-          <span className="text-[10px] font-bold text-[#706B63] uppercase tracking-widest block">TRANSACTION</span>
-          <div className="text-xl font-extrabold text-[#F0ECE1]">{tx.transaction_id}</div>
-          <div className="text-[10px] text-[#706B63] pt-0.5">Val: ${tx.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })} {tx.currency}</div>
+          <span className="font-mono text-[10px] text-[#868A93] uppercase tracking-widest block">
+            Transaction Value
+          </span>
+          <div className="font-mono text-xl font-semibold text-[#F6F4F0]">{tx.transaction_id}</div>
+          <div className="font-mono text-sm text-[#C8CBD2]">
+            ${tx.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })} {tx.currency}
+          </div>
         </div>
 
-        <div className="space-y-1 sm:border-l border-[#2E2E2E] sm:pl-6">
-          <span className="text-[10px] font-bold text-[#706B63] uppercase tracking-widest block">RISK SCORE</span>
-          <div className="flex items-baseline space-x-2">
-            <span className="text-3xl font-extrabold text-[#F0ECE1]">{risk_score}<span className="text-sm text-[#706B63]">/100</span></span>
+        <div className="space-y-1.5 sm:border-l sm:border-white/10 sm:pl-6">
+          <span className="font-mono text-[10px] text-[#868A93] uppercase tracking-widest block">
+            {score_breakdown?.is_legacy_scoring ? 'Persisted Score' : 'Composite Score'}
+          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-display text-4xl font-semibold text-[#F6F4F0]">
+              {risk_score}
+              <span className="font-mono text-sm text-[#868A93] font-normal">/100</span>
+            </span>
             <RiskLevelBadge level={risk_level} />
           </div>
+          {score_breakdown && (
+            <div className="font-mono text-[10px] text-[#E8A964] leading-snug">
+              {score_breakdown.is_legacy_scoring
+                ? `Legacy signal-only score (${score_breakdown.final_score}/100)`
+                : `Sig(${score_breakdown.signal_score}×${score_breakdown.signal_weight}) + ML(${score_breakdown.ml_score}×${score_breakdown.ml_weight}) + Rules(+${score_breakdown.rule_boost})${score_breakdown.policy_floor_applied ? ` · ${score_breakdown.policy_floor_applied}` : ''}`}
+            </div>
+          )}
         </div>
 
-        <div className="space-y-1 md:border-l border-[#2E2E2E] md:pl-6">
-          <span className="text-[10px] font-bold text-[#706B63] uppercase tracking-widest block">ML FRAUD PROBABILITY</span>
-          <div className="text-3xl font-extrabold text-[#8B3A2A]">
-            {ml_anomaly_score}%
+        <div className="space-y-1 lg:border-l lg:border-white/10 lg:pl-6">
+          <span className="font-mono text-[10px] text-[#868A93] uppercase tracking-widest block">
+            ML Anomaly Probability
+          </span>
+          <div className="font-display text-3xl font-semibold text-[#88A9F2]">{ml_anomaly_score}%</div>
+          <div className="font-mono text-[10px] text-[#868A93]">
+            {score_breakdown?.is_legacy_scoring ? 'Stored legacy ML score (0% blend)' : 'Synthetic RF (25% blend)'}
           </div>
         </div>
 
-        <div className="space-y-1 sm:text-right md:border-l border-[#2E2E2E] md:pl-6">
-          <span className="text-[10px] font-bold text-[#706B63] uppercase tracking-widest block">SYSTEM CONFIDENCE / DECISION</span>
-          <div className="text-lg font-bold text-[#C8C4BC] mb-1">{confidence}% CONFIDENCE</div>
+        <div className="space-y-2 sm:text-right lg:border-l lg:border-white/10 lg:pl-6">
+          <span className="font-mono text-[10px] text-[#868A93] uppercase tracking-widest block">
+            Verdict &amp; Confidence
+          </span>
+          <div className="font-mono text-sm font-semibold text-[#F6F4F0]">{confidence}% Confidence</div>
           <div>
             <DecisionBadge decision={decision} />
           </div>
         </div>
       </div>
 
-      {/* Intelligence Report Summary Box */}
-      <div className="gsap-fade-up bg-[#202020] p-6 border border-[#2E2E2E] space-y-4">
-        <div className="flex items-center justify-between border-b border-[#2A2A2A] pb-3 font-mono">
+      {/* Investigator Synthesis & Evidence */}
+      <div className="rp-surface-elevated p-6 sm:p-7 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[rgba(22,24,29,0.08)] pb-4">
           <div>
-            <span className="text-[10px] text-[#8B3A2A] uppercase font-bold block">[ INTELLIGENCE // REPORT ]</span>
-            <h3 className="font-bold text-[#F0ECE1] text-sm font-sans mt-0.5">AI Investigator Contextual Rationale</h3>
+            <span className="font-mono text-[10px] text-[#23479E] uppercase font-semibold tracking-[0.14em] block">
+              AI Synthesis &amp; Rationale
+            </span>
+            <h2 className="font-display text-2xl font-semibold text-[#16181D] mt-0.5">
+              Investigator Synthesis &amp; Evidence
+            </h2>
           </div>
 
-          {inv.is_fallback ? (
-            <span className="text-[10px] font-bold text-[#C28E38] border border-[#C28E38]/30 px-2 py-0.5">
-              DETERMINISTIC FALLBACK
+          {inv?.is_fallback ? (
+            <span className="px-3 py-1 rounded-full font-mono text-[10px] font-semibold bg-[#B46914]/12 text-[#8E510C] border border-[#B46914]/30">
+              Deterministic Fallback
             </span>
           ) : (
-            <span className="text-[10px] font-bold text-[#4E8752] border border-[#4E8752]/30 px-2 py-0.5">
-              GEMINI AI VERIFIED
+            <span className="px-3 py-1 rounded-full font-mono text-[10px] font-semibold bg-[#157A57]/12 text-[#116346] border border-[#157A57]/25">
+              Gemini AI Verified
             </span>
           )}
         </div>
 
-        <div className="space-y-4">
-          <div className="p-4 bg-[#141414] border-l-2 border-[#8B3A2A] text-xs font-sans text-[#E2DEC5] leading-relaxed">
-            "{inv.summary}"
+        <blockquote className="p-5 rounded-2xl bg-[#F1EEE8] border-l-4 border-[#16181D] text-sm sm:text-[15px] text-[#16181D] leading-relaxed">
+          "{inv?.summary || 'Investigation summary unavailable.'}"
+        </blockquote>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="space-y-3">
+            <span className="font-mono text-[10px] font-semibold uppercase text-[#868A93] tracking-widest block">
+              Primary Anomaly Evidence
+            </span>
+            <ul className="space-y-2.5">
+              {(inv?.evidence || []).map((ev, idx) => (
+                <li key={idx} className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#F6F4F0] border border-[rgba(22,24,29,0.08)]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#C63636] mt-1.5 shrink-0" />
+                  <span className="text-xs text-[#16181D] leading-relaxed">{ev}</span>
+                </li>
+              ))}
+            </ul>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 font-mono text-xs">
-            {/* Primary Evidence */}
-            <div className="space-y-2">
-              <span className="text-[10px] font-bold uppercase text-[#706B63] tracking-widest block">PRIMARY ANOMALY EVIDENCE</span>
-              <ul className="space-y-2 text-[#C8C4BC]">
-                {inv.evidence.map((ev, idx) => (
-                  <li key={idx} className="flex items-start space-x-2 bg-[#141414] p-2.5 border border-[#2E2E2E]">
-                    <span className="w-1.5 h-1.5 bg-[#8B3A2A] mt-1.5 shrink-0" />
-                    <span className="leading-relaxed text-[11px]">{ev}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Recommended Next Step */}
-            <div className="space-y-3">
-              <div>
-                <span className="text-[10px] font-bold uppercase text-[#706B63] tracking-widest block mb-1.5">RECOMMENDED ACTION STEP</span>
-                <div className="p-3 bg-[#141414] border-l-2 border-[#C28E38] text-xs font-sans text-[#E0A84D] leading-relaxed">
-                  {inv.recommended_next_step}
-                </div>
+          <div className="space-y-5">
+            <div>
+              <span className="font-mono text-[10px] font-semibold uppercase text-[#868A93] tracking-widest block mb-2.5">
+                Recommended Next Step
+              </span>
+              <div className="p-4 rounded-xl bg-[#23479E]/6 border border-[#23479E]/20 text-xs sm:text-[13px] text-[#16181D] leading-relaxed">
+                {inv?.recommended_next_step || 'Review transaction telemetry manually.'}
               </div>
-
-              {inv.limitations && inv.limitations.length > 0 && (
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-[#706B63] tracking-widest block mb-1">SYSTEM SCOPE & LIMITATIONS</span>
-                  <ul className="text-[10px] text-[#706B63] list-disc list-inside space-y-0.5">
-                    {inv.limitations.map((lim, idx) => (
-                      <li key={idx}>{lim}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
             </div>
+
+            {inv?.limitations && inv.limitations.length > 0 && (
+              <div>
+                <span className="font-mono text-[10px] font-semibold uppercase text-[#868A93] tracking-widest block mb-2">
+                  System Scope &amp; Limitations
+                </span>
+                <ul className="text-xs text-[#5A5E67] list-disc list-inside space-y-1">
+                  {inv.limitations.map((lim, idx) => (
+                    <li key={idx}>{lim}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Grid: Telemetry & Signals Breakdown */}
+      {/* Telemetry Vectors & Weighted Signal Attribution */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Telemetry Data */}
-        <div className="gsap-fade-up bg-[#202020] p-5 border border-[#2E2E2E] space-y-4">
-          <div className="border-b border-[#2A2A2A] pb-3 font-mono">
-            <span className="text-[10px] text-[#8B3A2A] uppercase font-bold block">[ VECTOR // TELEMETRY ]</span>
-            <h3 className="font-bold text-[#F0ECE1] text-sm font-sans mt-0.5">Transaction Parameters</h3>
+        <div className="rp-surface-elevated p-6 space-y-4">
+          <div className="border-b border-[rgba(22,24,29,0.08)] pb-3">
+            <span className="font-mono text-[10px] text-[#5A5E67] uppercase font-semibold tracking-wider block">
+              Raw Payload
+            </span>
+            <h2 className="font-display text-2xl font-semibold text-[#16181D] mt-0.5">
+              Transaction Parameters
+            </h2>
           </div>
 
-          <div className="space-y-2.5 text-xs font-mono">
-            <div className="flex justify-between py-1 border-b border-[#2E2E2E]/60">
-              <span className="text-[#706B63]">Merchant</span>
-              <span className="font-bold text-[#C8C4BC] font-sans">{tx.merchant_name}</span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-[#2E2E2E]/60">
-              <span className="text-[#706B63]">Payment Method</span>
-              <span className="text-[#C8C4BC]">{tx.payment_method}</span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-[#2E2E2E]/60">
-              <span className="text-[#706B63]">Device ID</span>
-              <span className="text-[#8A857C]">{tx.device_id}</span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-[#2E2E2E]/60">
-              <span className="text-[#706B63]">IP Address</span>
-              <span className="text-[#8A857C]">{tx.ip_address}</span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-[#2E2E2E]/60">
-              <span className="text-[#706B63]">Location</span>
-              <span className="text-[#C8C4BC]">{tx.location_city}, {tx.location_country}</span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-[#2E2E2E]/60">
-              <span className="text-[#706B63]">24h Velocity</span>
-              <span className="font-bold text-[#F0ECE1]">{tx.velocity_last_24h} txns</span>
-            </div>
-            <div className="flex justify-between py-1">
-              <span className="text-[#706B63]">24h Failed Attempts</span>
-              <span className={`font-bold ${tx.failed_attempts_24h > 0 ? 'text-[#A84332]' : 'text-[#C8C4BC]'}`}>
-                {tx.failed_attempts_24h} attempts
-              </span>
-            </div>
+          <div className="divide-y divide-[rgba(22,24,29,0.06)] text-xs">
+            {[
+              ['Merchant', tx.merchant_name, false],
+              ['Customer', tx.customer_id, true],
+              ['Payment Method', tx.payment_method, true],
+              ['Device ID', tx.device_id, true],
+              ['IP Address', tx.ip_address, true],
+              ['Location', `${tx.location_city}, ${tx.location_country}`, false],
+              ['24h Velocity', `${tx.velocity_last_24h} txns`, true],
+              ['24h Failed Attempts', `${tx.failed_attempts_24h} attempts`, true],
+            ].map(([label, val, mono]) => (
+              <div key={String(label)} className="flex justify-between py-2.5 gap-3">
+                <span className="font-mono text-[#868A93]">{label}</span>
+                <span className={`${mono ? 'font-mono' : ''} font-semibold text-[#16181D] text-right`}>
+                  {val}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
 
-        {/* Right: Evaluated Risk Signals */}
-        <div className="gsap-fade-up lg:col-span-2 bg-[#202020] p-5 border border-[#2E2E2E] space-y-4">
-          <div className="border-b border-[#2A2A2A] pb-3 font-mono flex items-center justify-between">
+        <div className="lg:col-span-2 rp-surface-elevated p-6 space-y-4">
+          <div className="border-b border-[rgba(22,24,29,0.08)] pb-3 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-[#8B3A2A] uppercase font-bold block">[ SIGNALS // EVALUATED ]</span>
-              <h3 className="font-bold text-[#F0ECE1] text-sm font-sans mt-0.5">Weighted Risk Signal Breakdown</h3>
+              <span className="font-mono text-[10px] text-[#23479E] uppercase font-semibold tracking-wider block">
+                75% Behavioral Layer
+              </span>
+              <h2 className="font-display text-2xl font-semibold text-[#16181D] mt-0.5">
+                Weighted Risk Signals
+              </h2>
             </div>
-            <span className="text-[10px] text-[#706B63]">8 TELEMETRY VECTORS</span>
+            <span className="px-2.5 py-1 rounded-full bg-[#F1EEE8] font-mono text-[10px] font-semibold text-[#5A5E67]">
+              {signals.length} Vectors
+            </span>
           </div>
 
           <div className="space-y-2.5">
             {signals.map((sig, idx) => (
-              <div key={idx} className="p-3 bg-[#141414] border border-[#2E2E2E] space-y-1">
-                <div className="flex items-center justify-between font-mono">
-                  <div className="flex items-center space-x-2">
-                    <span className="font-bold text-xs text-[#F0ECE1]">{sig.signal_name}</span>
-                    <span className="px-1.5 py-0.2 text-[9px] font-bold uppercase bg-[#242424] text-[#8A857C] border border-[#3A3A3A]">
+              <div key={idx} className="p-3.5 rounded-xl bg-[#F6F4F0] border border-[rgba(22,24,29,0.07)] space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-xs text-[#16181D]">{sig.signal_name}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-medium uppercase bg-white border border-[rgba(22,24,29,0.08)] text-[#5A5E67]">
                       {sig.category}
                     </span>
                   </div>
-                  <div className="flex items-center space-x-2">
-                    <span className="text-xs font-bold text-[#C8C4BC]">+{sig.contribution_score} pts</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-[#16181D]">+{sig.contribution_score} pts</span>
                     <RiskLevelBadge level={sig.severity} />
                   </div>
                 </div>
-                <p className="text-[11px] text-[#8A857C] font-sans leading-relaxed">{sig.description}</p>
+                <p className="text-xs text-[#5A5E67] leading-relaxed">{sig.description}</p>
               </div>
             ))}
           </div>
         </div>
       </div>
 
-      {/* Grid: Rules & ML Model Feature Importance */}
+      {/* Rules & Mapped PCA Shift Sensitivity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Deterministic Rule Engine */}
-        <div className="gsap-fade-up bg-[#202020] p-5 border border-[#2E2E2E] space-y-4 font-mono">
-          <div className="border-b border-[#2A2A2A] pb-3">
-            <span className="text-[10px] text-[#8B3A2A] uppercase font-bold block">[ RULES // DETERMINISTIC ]</span>
-            <h3 className="font-bold text-[#F0ECE1] text-sm font-sans mt-0.5">Rule Engine Executions</h3>
+        <div className="rp-surface-elevated p-6 space-y-4">
+          <div className="border-b border-[rgba(22,24,29,0.08)] pb-3">
+            <span className="font-mono text-[10px] text-[#C63636] uppercase font-semibold tracking-wider block">
+              Deterministic Guardrails
+            </span>
+            <h2 className="font-display text-2xl font-semibold text-[#16181D] mt-0.5">
+              Rule Engine Executions
+            </h2>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {rules.map((rule, idx) => (
               <div
                 key={idx}
-                className={`p-2.5 border text-xs flex items-start space-x-2.5 ${
+                className={`p-3.5 rounded-xl border text-xs ${
                   rule.triggered
-                    ? 'bg-[#A84332]/10 border-[#A84332]/40 text-[#A84332]'
-                    : 'bg-[#141414] border-[#2E2E2E] text-[#706B63] opacity-60'
+                    ? 'bg-[#C63636]/7 border-[#C63636]/25 text-[#16181D]'
+                    : 'bg-[#F6F4F0]/75 border-[rgba(22,24,29,0.07)] text-[#868A93]'
                 }`}
               >
-                <div className="space-y-0.5 flex-1">
-                  <div className="flex items-center justify-between font-bold">
-                    <span>{rule.rule_name}</span>
-                    <span className="text-[9px]">{rule.rule_code}</span>
-                  </div>
-                  <p className="text-[10px] font-sans leading-relaxed text-[#8A857C]">{rule.description}</p>
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono font-semibold">
+                  <span className={rule.triggered ? 'text-[#C63636]' : 'text-[#5A5E67]'}>
+                    {rule.triggered ? '● ' : '○ '}
+                    {rule.rule_name}
+                  </span>
+                  <span className="text-[10px] text-[#868A93]">{rule.rule_code}</span>
                 </div>
+                <p className="text-xs leading-relaxed text-[#5A5E67] mt-1">{rule.description}</p>
               </div>
             ))}
           </div>
         </div>
 
-        {/* Scikit-Learn Feature Contributions */}
-        <div className="gsap-fade-up bg-[#202020] p-5 border border-[#2E2E2E] space-y-4 font-mono">
-          <div className="border-b border-[#2A2A2A] pb-3 flex items-center justify-between">
+        <div className="rp-surface-elevated p-6 space-y-4">
+          <div className="border-b border-[rgba(22,24,29,0.08)] pb-3 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-[#8B3A2A] uppercase font-bold block">[ ML // FEATURE IMPORTANCE ]</span>
-              <h3 className="font-bold text-[#F0ECE1] text-sm font-sans mt-0.5">Classifier Contribution Scores</h3>
+              <span className="font-mono text-[10px] text-[#23479E] uppercase font-semibold tracking-wider block">
+                Synthetic RF Layer
+              </span>
+              <h2 className="font-display text-2xl font-semibold text-[#16181D] mt-0.5">
+                Mapped PCA Shift Sensitivity
+              </h2>
             </div>
-            <span className="text-xs font-bold text-[#8B3A2A]">
-              ML SCORE: {ml_anomaly_score}%
+            <span className="px-3 py-1 rounded-full bg-[#23479E]/10 font-mono text-xs font-semibold text-[#23479E]">
+              ML: {ml_anomaly_score}%
             </span>
           </div>
 
-          <div className="space-y-3 text-xs">
+          <p className="text-xs text-[#5A5E67] leading-relaxed">
+            Weighted by synthetic RandomForest feature importance multiplied by local transaction shift from legitimate baseline.
+          </p>
+
+          <div className="space-y-3 text-xs pt-1">
             {Object.entries(ml_feature_importances).map(([feat, pct]) => (
-              <div key={feat} className="space-y-1">
-                <div className="flex justify-between text-[#8A857C] font-medium capitalize text-[11px]">
-                  <span>{feat.replace(/_/g, ' ')}</span>
-                  <span className="font-bold text-[#C8C4BC]">{pct}%</span>
+              <div key={feat} className="space-y-1.5">
+                <div className="flex justify-between font-medium text-[11px] gap-2">
+                  <span className="text-[#16181D]">{feat.replace(/_/g, ' ')}</span>
+                  <span className="font-mono font-semibold text-[#23479E]">{pct}%</span>
                 </div>
-                <div className="w-full h-1.5 bg-[#141414] border border-[#2E2E2E]">
+                <div className="w-full h-2 rounded-full bg-[#F1EEE8] overflow-hidden">
                   <div
-                    className="h-full bg-[#8B3A2A] transition-all"
+                    className="h-full rounded-full bg-[#23479E] transition-all"
                     style={{ width: `${Math.min(pct, 100)}%` }}
                   />
                 </div>
@@ -364,98 +461,136 @@ export const TransactionDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Interactive AI Assistant Drawer */}
-      {chatOpen && (
-        <div className="fixed inset-0 z-50 bg-[#141414]/80 backdrop-blur-sm flex justify-end">
-          <div className="w-full max-w-md bg-[#202020] border-l border-[#2E2E2E] h-full shadow-2xl flex flex-col justify-between p-4 font-mono">
-            <div className="flex items-center justify-between border-b border-[#2E2E2E] pb-3">
-              <div className="flex items-center space-x-2">
-                <Terminal className="w-4 h-4 text-[#8B3A2A]" />
-                <div>
-                  <h3 className="font-bold text-[#F0ECE1] text-xs">RISKPILOT AI ASSISTANT</h3>
-                  <p className="text-[9px] text-[#706B63]">Contextual Telemetry Q&A</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setChatOpen(false)}
-                className="p-1 text-[#706B63] hover:text-[#C8C4BC] cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
+      {/* Framer Motion Accessible AI Assistant Sheet Drawer */}
+      <AnimatePresence>
+        {chatOpen && (
+          <div className="fixed inset-0 z-50">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={() => setChatOpen(false)}
+              className="fixed inset-0 bg-[#16181D]/35 backdrop-blur-md"
+              aria-hidden="true"
+            />
 
-            {/* Quick Prompt Chips */}
-            <div className="py-2.5 flex flex-wrap gap-1 border-b border-[#2E2E2E] text-[10px]">
-              {[
-                "Why was this flagged?",
-                "What changed vs normal?",
-                "What are the strongest signals?",
-                "What should I verify?"
-              ].map((chip) => (
-                <button
-                  key={chip}
-                  onClick={() => setInputQuestion(chip)}
-                  className="px-2 py-1 bg-[#141414] hover:bg-[#2A2A2A] text-[#8A857C] hover:text-[#C8C4BC] border border-[#2E2E2E] cursor-pointer transition-colors"
-                >
-                  {chip}
-                </button>
-              ))}
-            </div>
-
-            {/* Chat Messages */}
-            <div className="flex-1 overflow-y-auto py-3 space-y-3 text-xs">
-              {messages.length === 0 ? (
-                <div className="text-center py-12 text-[#706B63] text-[11px] space-y-1">
-                  <p className="font-bold text-[#8A857C]">Ask any investigation question.</p>
-                  <p className="text-[10px]">Answers strictly grounded in payload data.</p>
-                </div>
-              ) : (
-                messages.map((m, idx) => (
-                  <div
-                    key={idx}
-                    className={`flex flex-col ${m.sender === 'user' ? 'items-end' : 'items-start'}`}
-                  >
-                    <div
-                      className={`max-w-[88%] p-2.5 text-[11px] leading-relaxed border ${
-                        m.sender === 'user'
-                          ? 'bg-[#8B3A2A] text-white border-[#A34533]'
-                          : 'bg-[#141414] text-[#C8C4BC] border-[#2E2E2E]'
-                      }`}
-                    >
-                      {m.text}
-                    </div>
+            <motion.aside
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="chat-drawer-title"
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 36 }}
+              className="fixed top-0 right-0 bottom-0 w-full max-w-md bg-[#F6F4F0] border-l border-[rgba(22,24,29,0.1)] shadow-2xl flex flex-col justify-between p-6"
+            >
+              <div className="flex items-center justify-between border-b border-[rgba(22,24,29,0.1)] pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-[#16181D] text-[#F6F4F0] flex items-center justify-center">
+                    <Terminal className="w-4 h-4" />
                   </div>
-                ))
-              )}
-              {chatLoading && (
-                <div className="flex items-center space-x-2 text-[10px] text-[#706B63] py-2">
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#8B3A2A]" />
-                  <span>[ QUERYING CONTEXT DATA... ]</span>
+                  <div>
+                    <h2 id="chat-drawer-title" className="font-display font-semibold text-[#16181D] text-base">
+                      RiskPilot AI Assistant
+                    </h2>
+                    <p className="font-mono text-[10px] text-[#868A93] uppercase tracking-wider">
+                      Grounded Telemetry Q&amp;A
+                    </p>
+                  </div>
                 </div>
-              )}
-            </div>
+                <button
+                  type="button"
+                  aria-label="Close AI assistant"
+                  onClick={() => setChatOpen(false)}
+                  className="w-9 h-9 rounded-full bg-white border border-[rgba(22,24,29,0.14)] flex items-center justify-center text-[#16181D] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-            {/* Input Footer */}
-            <div className="pt-3 border-t border-[#2E2E2E] flex items-center space-x-2">
-              <input
-                type="text"
-                placeholder="Ask AI Assistant..."
-                value={inputQuestion}
-                onChange={(e) => setInputQuestion(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSendChat()}
-                className="flex-1 bg-[#141414] border border-[#2E2E2E] px-3 py-1.5 text-xs text-[#C8C4BC] placeholder-[#706B63] focus:outline-none focus:border-[#8B3A2A]"
-              />
-              <button
-                onClick={handleSendChat}
-                disabled={!inputQuestion.trim() || chatLoading}
-                className="p-2 bg-[#8B3A2A] hover:bg-[#A34533] text-white disabled:opacity-40 cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" />
-              </button>
-            </div>
+              <div className="py-3 flex flex-wrap gap-1.5 border-b border-[rgba(22,24,29,0.08)]">
+                {[
+                  'Why was this flagged?',
+                  'What changed vs normal?',
+                  'What are the strongest signals?',
+                  'What should I verify?',
+                ].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => void handleSendChat(chip)}
+                    className="px-3 py-1 rounded-full bg-white hover:bg-[#16181D] text-[#16181D] hover:text-[#F6F4F0] border border-[rgba(22,24,29,0.12)] font-mono text-[10px] cursor-pointer transition-colors"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex-1 overflow-y-auto py-4 space-y-3 text-xs">
+                {messages.length === 0 ? (
+                  <div className="text-center py-12 text-[#868A93] space-y-1.5">
+                    <p className="font-semibold text-[#16181D] text-sm">Ask any investigation question.</p>
+                    <p className="text-xs">Answers are grounded strictly in stored transaction telemetry.</p>
+                  </div>
+                ) : (
+                  messages.map((m, idx) => (
+                    <div
+                      key={idx}
+                      className={`flex flex-col ${m.sender === 'user' ? 'items-end' : 'items-start'}`}
+                    >
+                      <div
+                        className={`max-w-[88%] p-3.5 rounded-2xl text-xs leading-relaxed space-y-2 ${
+                          m.sender === 'user'
+                            ? 'bg-[#16181D] text-[#F6F4F0]'
+                            : 'bg-white border border-[rgba(22,24,29,0.09)] text-[#16181D]'
+                        }`}
+                      >
+                        <div>{m.text}</div>
+                        {m.sources && m.sources.length > 0 && (
+                          <div className="pt-1.5 border-t border-[rgba(22,24,29,0.09)] font-mono text-[10px] text-[#868A93]">
+                            Context: {m.sources.join(' • ')}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+                {chatLoading && (
+                  <div className="flex items-center gap-2 font-mono text-[11px] text-[#5A5E67] py-2">
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#23479E]" />
+                    <span>Querying context telemetry…</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-3 border-t border-[rgba(22,24,29,0.1)] flex items-center gap-2">
+                <input
+                  id="investigation-chat-input"
+                  name="question"
+                  type="text"
+                  autoFocus
+                  aria-label="Ask AI Assistant"
+                  placeholder="Ask AI Assistant…"
+                  value={inputQuestion}
+                  onChange={(e) => setInputQuestion(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void handleSendChat()}
+                  className="flex-1 bg-white border border-[rgba(22,24,29,0.14)] rounded-full px-4 py-2.5 text-xs text-[#16181D] placeholder-[#868A93] focus:outline-none focus:border-[#23479E]"
+                />
+                <button
+                  type="button"
+                  aria-label="Send question"
+                  onClick={() => void handleSendChat()}
+                  disabled={!inputQuestion.trim() || chatLoading}
+                  className="w-10 h-10 rounded-full bg-[#16181D] hover:bg-[#272B33] text-[#F6F4F0] flex items-center justify-center disabled:opacity-40 cursor-pointer transition-colors shrink-0"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </div>
+            </motion.aside>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </AnimatePresence>
+    </motion.div>
   );
 };

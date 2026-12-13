@@ -51,6 +51,21 @@ export interface Transaction {
   is_simulated: boolean;
 }
 
+export interface ScoreBreakdown {
+  signal_score: number;
+  signal_weight: number;
+  weighted_signal_contribution: number;
+  ml_score: number;
+  ml_weight: number;
+  weighted_ml_contribution: number;
+  triggered_rule_count: number;
+  rule_boost: number;
+  policy_floor_applied?: string | null;
+  final_score: number;
+  is_legacy_scoring?: boolean;
+  scoring_note?: string | null;
+}
+
 export interface DetailedInvestigationResponse {
   transaction: Transaction;
   risk_score: number;
@@ -59,6 +74,7 @@ export interface DetailedInvestigationResponse {
   confidence: number;
   ml_anomaly_score: number;
   ml_feature_importances: Record<string, number>;
+  score_breakdown?: ScoreBreakdown | null;
   signals: RiskSignal[];
   rules: RuleExecution[];
   investigation: Investigation;
@@ -99,11 +115,13 @@ export interface DashboardStats {
   blocked_count: number;
   fraud_rate: number;
   total_volume: number;
+  settled_volume?: number;
+  blocked_volume?: number;
   amount_at_risk: number;
   avg_risk_score: number;
   risk_trend: Array<{ date: string; avg_score: number; transactions: number }>;
   volume_trend: Array<{ date: string; total_volume: number; blocked_volume: number }>;
-  risk_distribution: Array<{ name: string; value: number; color: string }>;
+  risk_distribution: Array<{ name: string; level?: RiskLevel; value: number; color: string }>;
   recent_suspicious: Transaction[];
   ai_alerts: Array<{ id: string; type: string; title: string; description: string; timestamp: string }>;
 }
@@ -129,6 +147,7 @@ export interface SimulationRequest {
 export interface ModelEvaluationData {
   model_version: string;
   dataset_name: string;
+  is_synthetic_benchmark?: boolean;
   split_policy: string;
   held_out_metrics: {
     threshold: number;
@@ -163,10 +182,17 @@ export interface ModelEvaluationData {
     precision: number;
     recall: number;
     f1_score: number;
+    accuracy?: number;
+    false_positive_rate?: number;
+    false_negative_rate?: number;
+    true_positives?: number;
     false_positives: number;
+    true_negatives?: number;
     false_negatives: number;
     estimated_fp_cost: number;
     estimated_fn_loss: number;
+    prevented_fraud_capital?: number;
+    net_saved_capital?: number;
   }>;
   model_limitations: string[];
 }

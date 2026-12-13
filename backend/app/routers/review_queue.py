@@ -1,20 +1,33 @@
 import datetime
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session, joinedload
+
+from app.config import settings
 from app.db.database import get_db
-from app.db.models import ReviewQueueItem, Transaction, AuditLog
-from app.schemas.schemas import ReviewQueueItemResponse, ReviewDecisionRequest
+from app.db.models import AuditLog, ReviewQueueItem, Transaction
+from app.schemas.schemas import ReviewDecisionRequest, ReviewQueueItemResponse
+from app.security import rate_limit
 
 router = APIRouter(prefix="/api/review-queue", tags=["Review Queue"])
 
+
 @router.get("", response_model=List[ReviewQueueItemResponse])
-def get_review_queue(db: Session = Depends(get_db)):
-    items = db.query(ReviewQueueItem).order_by(ReviewQueueItem.created_at.desc()).all()
+def get_review_queue(
+    db: Session = Depends(get_db),
+    status: Optional[str] = Query(default=None),
+):
+    query = db.query(ReviewQueueItem).options(joinedload(ReviewQueueItem.transaction))
+    if status and status.upper() != "ALL":
+        query = query.filter(ReviewQueueItem.status == status.upper())
+    items = query.order_by(ReviewQueueItem.created_at.desc()).all()
     return [ReviewQueueItemResponse.model_validate(item) for item in items]
 
 
-@router.post("/{transaction_id}/decision")
+@router.post(
+    "/{transaction_id}/decision",
+    dependencies=[Depends(rate_limit("review_decision", lambda: settings.RATE_LIMIT_DECISION_PER_MIN))]
+)
 def submit_review_decision(
     transaction_id: str,
     body: ReviewDecisionRequest,
@@ -40,7 +53,6 @@ def submit_review_decision(
         item.assigned_to = body.reviewer_name
         item.reviewed_at = now
     else:
-        # Create item if missing
         item = ReviewQueueItem(
             transaction_id=transaction_id,
             status=body.decision,
@@ -51,7 +63,6 @@ def submit_review_decision(
         )
         db.add(item)
 
-    # Record Audit Log for manual reviewer decision
     audit_entry = AuditLog(
         transaction_id=transaction_id,
         event_type="MANUAL_REVIEW_DECISION",
@@ -63,7 +74,7 @@ def submit_review_decision(
         ai_confidence=tx.confidence,
         final_decision=final_dec,
         notes=body.notes or f"Manual review completed by {body.reviewer_name}.",
-        system_version="1.0.0-sandbox"
+        system_version=settings.SYSTEM_VERSION
     )
     db.add(audit_entry)
     db.commit()

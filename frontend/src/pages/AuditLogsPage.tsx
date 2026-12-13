@@ -1,151 +1,250 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, RefreshCw } from 'lucide-react';
-import gsap from 'gsap';
+import { ChevronLeft, ChevronRight, Filter, RefreshCw, Search } from 'lucide-react';
+import { motion } from 'framer-motion';
 import type { AuditLog } from '../types';
 import { DecisionBadge } from '../components/common/RiskBadge';
-import { getApiUrl } from '../config/api';
+import { PageHeader } from '../components/common/PageHeader';
+import { apiRequest } from '../config/api';
+
+const PAGE_LIMIT = 50;
 
 export const AuditLogsPage: React.FC = () => {
   const navigate = useNavigate();
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [search, setSearch] = useState<string>('');
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+  const [eventType, setEventType] = useState<string>('ALL');
+  const [page, setPage] = useState<number>(1);
+  const [totalCount, setTotalCount] = useState<number>(0);
 
-  const fetchLogs = () => {
-    setLoading(true);
-    const params = new URLSearchParams();
-    if (search) params.set('search', search);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput);
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
-    fetch(getApiUrl(`/api/audit-logs?${params.toString()}`))
-      .then((res) => res.json())
-      .then((data) => {
-        setLogs(data || []);
-        setLoading(false);
-      })
-      .catch((err) => {
+  const loadLogs = useCallback(
+    async (signal?: AbortSignal, showSpinner = false) => {
+      if (showSpinner) setLoading(true);
+      setError(null);
+      const params = new URLSearchParams();
+      if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
+      if (eventType !== 'ALL') params.set('event_type', eventType);
+      params.set('limit', String(PAGE_LIMIT));
+      params.set('offset', String((page - 1) * PAGE_LIMIT));
+
+      try {
+        const { data, response } = await apiRequest<AuditLog[]>(
+          `/api/audit-logs?${params.toString()}`,
+          { signal }
+        );
+        if (!signal?.aborted) {
+          const list = Array.isArray(data) ? data : [];
+          const headerTotal = parseInt(response.headers.get('X-Total-Count') || '', 10);
+          setLogs(list);
+          setTotalCount(Number.isFinite(headerTotal) ? headerTotal : list.length);
+          setLoading(false);
+        }
+      } catch (err) {
+        if (signal?.aborted) return;
         console.error('Failed to load audit logs:', err);
+        setError(err instanceof Error ? err.message : 'Failed to load audit logs.');
         setLoading(false);
-      });
-  };
+      }
+    },
+    [debouncedSearch, eventType, page]
+  );
 
   useEffect(() => {
-    fetchLogs();
-  }, [search]);
+    const controller = new AbortController();
+    void loadLogs(controller.signal, false);
+    return () => controller.abort();
+  }, [loadLogs]);
 
-  useEffect(() => {
-    if (!loading && containerRef.current) {
-      gsap.fromTo(
-        containerRef.current.querySelectorAll('.gsap-fade-up'),
-        { opacity: 0, y: 12 },
-        { opacity: 1, y: 0, duration: 0.35, stagger: 0.04, ease: 'power2.out' }
-      );
-    }
-  }, [loading, logs]);
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_LIMIT));
 
   return (
-    <div ref={containerRef} className="space-y-6 pb-12 font-mono">
-      {/* Technical Header */}
-      <div className="gsap-fade-up border-b border-[#2E2E2E] pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-widest text-[#8B3A2A] block">
-            AUDIT // COMPLIANCE LOGS
-          </span>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#F0ECE1] font-sans mt-0.5">
-            IMMUTABLE SECURITY LEDGER
-          </h1>
-          <p className="text-xs text-[#8A857C] font-sans mt-1">
-            Traceable log recording automated risk evaluations, ML anomaly outputs, and analyst decisions.
-          </p>
-        </div>
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-6 pb-12"
+    >
+      <PageHeader
+        eyebrow="Compliance // Immutable Trail"
+        eyebrowTone="neutral"
+        headingId="audit-logs-heading"
+        title="Compliance Audit Trail"
+        description={`Traceable record of automated evaluations, ML outputs, and analyst decision overrides (${totalCount.toLocaleString()} entries).`}
+        actions={
+          <button
+            type="button"
+            onClick={() => void loadLogs(undefined, true)}
+            className="rp-pill-secondary px-4 py-2.5 text-xs font-semibold cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Refresh Logs</span>
+          </button>
+        }
+      />
 
-        <button
-          onClick={fetchLogs}
-          className="inline-flex items-center space-x-2 px-3 py-1.5 text-xs text-[#C8C4BC] bg-[#242424] hover:bg-[#2A2A2A] border border-[#3A3A3A] transition-colors cursor-pointer self-start sm:self-auto"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>REFRESH LOGS</span>
-        </button>
-      </div>
-
-      {/* Search Input */}
-      <div className="gsap-fade-up bg-[#202020] p-3 border border-[#2E2E2E]">
-        <div className="relative">
-          <Search className="w-4 h-4 text-[#706B63] absolute left-3 top-2.5" />
+      {/* Search & Event Filter */}
+      <div className="rp-surface-elevated p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-[#868A93] absolute left-4 top-1/2 -translate-y-1/2" />
           <input
-            type="text"
-            placeholder="Search audit trail by Transaction ID, Actor, Decision, or Rules..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 bg-[#141414] border border-[#2E2E2E] text-xs text-[#C8C4BC] placeholder-[#706B63] focus:outline-none focus:border-[#8B3A2A]"
+            id="audit-search-input"
+            name="search"
+            type="search"
+            aria-label="Search audit logs"
+            placeholder="Search audit trail by Transaction ID, Actor, Decision, or Rules…"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="w-full pl-10 pr-4 py-2.5 rounded-full bg-[#F1EEE8] border border-[rgba(22,24,29,0.1)] font-mono text-xs text-[#16181D] placeholder-[#868A93] focus:outline-none focus:border-[#23479E]"
           />
         </div>
+
+        <label
+          htmlFor="audit-event-select"
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#F1EEE8] border border-[rgba(22,24,29,0.1)] font-mono text-xs"
+        >
+          <Filter className="w-3 h-3 text-[#868A93]" />
+          <span className="text-[#5A5E67] text-[10px] uppercase font-semibold">Event:</span>
+          <select
+            id="audit-event-select"
+            name="event_type"
+            value={eventType}
+            onChange={(e) => {
+              setEventType(e.target.value);
+              setPage(1);
+              setLoading(true);
+            }}
+            className="bg-transparent text-xs font-semibold text-[#16181D] focus:outline-none cursor-pointer"
+          >
+            <option value="ALL">All Events</option>
+            <option value="TRANSACTION_ANALYZED">TRANSACTION_ANALYZED</option>
+            <option value="MANUAL_REVIEW_DECISION">MANUAL_REVIEW_DECISION</option>
+          </select>
+        </label>
       </div>
 
-      {/* Audit Logs Table */}
-      <div className="gsap-fade-up bg-[#202020] border border-[#2E2E2E]">
+      {/* Audit Table */}
+      <div className="rp-surface-elevated overflow-hidden">
         {loading ? (
-          <div className="py-20 text-center text-[#8A857C] text-xs flex items-center justify-center space-x-2">
-            <RefreshCw className="w-4 h-4 animate-spin text-[#8B3A2A]" />
-            <span>[ FETCHING COMPLIANCE TRAIL... ]</span>
+          <div className="py-20 text-center font-mono text-[#5A5E67] text-xs flex items-center justify-center gap-2">
+            <RefreshCw className="w-4 h-4 animate-spin text-[#23479E]" />
+            <span>Fetching compliance trail…</span>
+          </div>
+        ) : error ? (
+          <div className="py-16 text-center space-y-3">
+            <p className="font-mono text-xs text-[#C63636] font-semibold">{error}</p>
+            <button
+              type="button"
+              onClick={() => void loadLogs(undefined, true)}
+              className="rp-pill-primary px-5 py-2 text-xs font-semibold cursor-pointer"
+            >
+              Retry
+            </button>
           </div>
         ) : logs.length === 0 ? (
-          <div className="py-16 text-center text-[#706B63] text-xs">
+          <div className="py-16 text-center font-mono text-[#868A93] text-xs">
             No audit records match search criteria.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-labelledby="audit-logs-heading" className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#141414] text-[#706B63] uppercase text-[10px] font-semibold border-b border-[#2E2E2E]">
+              <thead className="bg-[#F1EEE8]/85 text-[#5A5E67] font-mono uppercase text-[10px] font-semibold border-b border-[rgba(22,24,29,0.09)]">
                 <tr>
-                  <th className="py-2.5 px-3">TIMESTAMP</th>
-                  <th className="py-2.5 px-3">TX-ID</th>
-                  <th className="py-2.5 px-3">EVENT TYPE</th>
-                  <th className="py-2.5 px-3">ACTOR</th>
-                  <th className="py-2.5 px-3">SCORE</th>
-                  <th className="py-2.5 px-3">TRIGGERED RULES</th>
-                  <th className="py-2.5 px-3">AI REC</th>
-                  <th className="py-2.5 px-3">DECISION</th>
-                  <th className="py-2.5 px-3">VERSION</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Timestamp</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Transaction</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Event Type</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Actor</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Score</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Triggered Rules</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">AI Rec</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Decision</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Version</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#2E2E2E]/60">
+              <tbody className="divide-y divide-[rgba(22,24,29,0.06)]">
                 {logs.map((log) => (
-                  <tr key={log.id} className="hover:bg-[#2A2A2A] transition-colors">
-                    <td className="py-2.5 px-3 text-[#706B63] text-[10px]">
-                      {new Date(log.timestamp).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' })}
+                  <tr key={log.id} className="hover:bg-[#F6F4F0] transition-colors">
+                    <td className="py-2.5 px-2.5 xl:px-3 font-mono text-[#868A93] text-[10px] whitespace-nowrap">
+                      {new Date(log.timestamp).toLocaleString(undefined, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                     </td>
                     <td
                       onClick={() => navigate(`/investigation/${log.transaction_id}`)}
-                      className="py-2.5 px-3 font-bold text-[#C8C4BC] hover:text-white cursor-pointer"
+                      className="py-2.5 px-2.5 xl:px-3 font-mono font-semibold text-[#23479E] hover:underline cursor-pointer whitespace-nowrap"
                     >
                       {log.transaction_id}
                     </td>
-                    <td className="py-2.5 px-3">
-                      <span className={`px-1.5 py-0.2 text-[9px] font-bold ${
-                        log.event_type === 'MANUAL_REVIEW_DECISION' ? 'bg-[#8B3A2A]/20 text-[#8B3A2A] border border-[#8B3A2A]/40' : 'bg-[#141414] text-[#8A857C] border border-[#2E2E2E]'
-                      }`}>
-                        {log.event_type}
+                    <td className="py-2.5 px-2.5 xl:px-3 whitespace-nowrap">
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-mono text-[9px] font-semibold ${
+                          log.event_type === 'MANUAL_REVIEW_DECISION'
+                            ? 'bg-[#23479E]/12 text-[#23479E]'
+                            : 'bg-[#F1EEE8] text-[#5A5E67]'
+                        }`}
+                      >
+                        {log.event_type === 'TRANSACTION_ANALYZED' ? 'ANALYZED' : 'MANUAL_DECISION'}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-[#8A857C]">{log.actor}</td>
-                    <td className="py-2.5 px-3 font-bold text-[#F0ECE1]">{log.risk_score}/100</td>
-                    <td className="py-2.5 px-3 text-[#8A857C] truncate max-w-[170px] font-sans">
+                    <td className="py-2.5 px-2.5 xl:px-3 font-mono text-[#5A5E67] text-[11px] truncate max-w-[125px]">{log.actor}</td>
+                    <td className="py-2.5 px-2.5 xl:px-3 font-mono font-semibold text-[#16181D] whitespace-nowrap">
+                      {log.risk_score}/100
+                    </td>
+                    <td className="py-2.5 px-2.5 xl:px-3 text-[#5A5E67] truncate max-w-[130px]">
                       {log.triggered_rules_summary || 'None'}
                     </td>
-                    <td className="py-2.5 px-3 text-[#8A857C] font-semibold">{log.ai_decision || 'N/A'}</td>
-                    <td className="py-2.5 px-3 font-sans">
+                    <td className="py-2.5 px-2.5 xl:px-3 font-mono text-[#5A5E67] font-semibold text-[11px] whitespace-nowrap">
+                      {log.ai_decision || 'N/A'}
+                    </td>
+                    <td className="py-2.5 px-2.5 xl:px-3 whitespace-nowrap">
                       <DecisionBadge decision={log.final_decision} />
                     </td>
-                    <td className="py-2.5 px-3 text-[#706B63] text-[10px]">{log.system_version}</td>
+                    <td className="py-2.5 px-2.5 xl:px-3 font-mono text-[#868A93] text-[10px] whitespace-nowrap">
+                      {log.system_version}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
+
+        {/* Pagination Footer */}
+        <div className="px-5 py-3.5 bg-[#F1EEE8]/75 border-t border-[rgba(22,24,29,0.08)] flex items-center justify-between font-mono text-xs text-[#5A5E67]">
+          <span>
+            Page <strong className="text-[#16181D]">{page}</strong> of{' '}
+            <strong className="text-[#16181D]">{totalPages}</strong> ({totalCount.toLocaleString()} records)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Previous page"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1}
+              className="w-8 h-8 rounded-full bg-white border border-[rgba(22,24,29,0.14)] flex items-center justify-center text-[#16181D] hover:border-[#16181D] disabled:opacity-35 cursor-pointer transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Next page"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages}
+              className="w-8 h-8 rounded-full bg-white border border-[rgba(22,24,29,0.14)] flex items-center justify-center text-[#16181D] hover:border-[#16181D] disabled:opacity-35 cursor-pointer transition-colors"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
       </div>
-    </div>
+    </motion.div>
   );
 };

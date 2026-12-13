@@ -1,8 +1,7 @@
-import math
-from typing import List, Dict, Tuple, Any
-from app.schemas.schemas import RiskSignalSchema
+from typing import List, Dict, Tuple, Any, Optional
+from app.schemas.schemas import RiskSignalSchema, RuleExecutionSchema
 
-# Default Signal Weights (Configurable)
+# Default Signal Weights (Configurable; must sum to 1.0)
 DEFAULT_WEIGHTS = {
     "amount_anomaly": 0.15,
     "velocity_anomaly": 0.20,
@@ -13,6 +12,16 @@ DEFAULT_WEIGHTS = {
     "payment_method_anomaly": 0.05,
     "ip_risk": 0.10
 }
+
+# Composite Score Weights & Policy Escalation Parameters
+# Signal Engine (behavioral/network heuristics): 75%
+# ML Anomaly Classifier (synthetic-trained RandomForest): 25%
+# Rule Engine: additive escalation boost (+3.0 per HIGH rule, +5.0 per CRITICAL rule, capped at +20.0)
+# plus deterministic policy floor for severe rule triggers.
+SIGNAL_COMPONENT_WEIGHT = 0.75
+ML_COMPONENT_WEIGHT = 0.25
+MAX_RULE_BOOST = 20.0
+
 
 class RiskEngine:
     def __init__(self, weights: Dict[str, float] = None):
@@ -35,7 +44,7 @@ class RiskEngine:
     ) -> Tuple[float, List[RiskSignalSchema]]:
         """
         Evaluates 8 independent risk signals, calculates individual contribution scores,
-        and aggregates into a normalized 0-100 overall risk score.
+        and aggregates into a normalized 0-100 signal risk score.
         """
         signals: List[RiskSignalSchema] = []
         raw_scores: Dict[str, float] = {}
@@ -58,7 +67,7 @@ class RiskEngine:
             amount_score = 0.0
             severity = "LOW"
             desc = f"Transaction amount (${amount:,.2f}) is consistent with customer's historical profile."
-        
+
         raw_scores["amount_anomaly"] = amount_score
         signals.append(RiskSignalSchema(
             signal_name="Amount Anomaly",
@@ -122,7 +131,9 @@ class RiskEngine:
         # 4. Location & Geographic Anomaly Signal
         curr_loc = f"{location_city}, {location_country}"
         is_new_loc = bool(default_location and curr_loc.lower() != default_location.lower())
-        if is_new_loc and location_country != "US":  # Cross-border
+        default_country = default_location.split(",")[-1].strip().upper() if default_location and "," in default_location else ""
+        is_cross_border = bool(is_new_loc and default_country and location_country.strip().upper() != default_country)
+        if is_cross_border:
             loc_score = 85.0
             severity = "HIGH"
             desc = f"Cross-border location mismatch: Initiated from {curr_loc}, while baseline is {default_location}."
@@ -201,7 +212,7 @@ class RiskEngine:
             severity = "MEDIUM"
             desc = f"High-risk or irreversible payment method used ({payment_method})."
         else:
-            pm_score = 10.0
+            pm_score = 0.0
             severity = "LOW"
             desc = f"Standard payment method ({payment_method})."
 
@@ -235,16 +246,71 @@ class RiskEngine:
             description=desc
         ))
 
-        # Composite Score Calculation
-        overall_score = sum(raw_scores[key] * self.weights[key] for key in raw_scores)
-        overall_score = min(max(round(overall_score, 1), 0.0), 100.0)
+        # Composite Signal Score Calculation
+        signal_score = sum(raw_scores[key] * self.weights[key] for key in raw_scores)
+        signal_score = min(max(round(signal_score, 1), 0.0), 100.0)
 
-        return overall_score, signals
+        return signal_score, signals
+
+    def calculate_composite_score(
+        self,
+        signal_score: float,
+        ml_score: float,
+        rules: List[RuleExecutionSchema],
+    ) -> Tuple[float, Dict[str, Any]]:
+        """
+        Deterministically combines Signal Engine (75%), ML Anomaly Probability (25%),
+        and Rule Engine escalation bonuses/policy floors into an explainable 0-100 score.
+        """
+        core_triggered = [
+            r for r in rules
+            if r.triggered and r.rule_code != "RULE_MULTI_SIGNAL_ESCALATION"
+        ]
+        critical_rules = [r for r in core_triggered if r.severity == "CRITICAL"]
+        high_rules = [r for r in core_triggered if r.severity == "HIGH"]
+
+        raw_rule_boost = (len(critical_rules) * 5.0) + (len(high_rules) * 3.0)
+        rule_boost = min(MAX_RULE_BOOST, round(raw_rule_boost, 1))
+
+        weighted_signal = round(signal_score * SIGNAL_COMPONENT_WEIGHT, 2)
+        weighted_ml = round(ml_score * ML_COMPONENT_WEIGHT, 2)
+        base_score = weighted_signal + weighted_ml + rule_boost
+
+        policy_floor_applied: Optional[str] = None
+        if len(critical_rules) >= 2 and len(core_triggered) >= 3:
+            if base_score < 80.0:
+                base_score = 80.0
+                policy_floor_applied = "CRITICAL_MULTI_VECTOR_BLOCK_FLOOR (score >= 80)"
+        elif len(critical_rules) >= 1 or len(core_triggered) >= 2:
+            if base_score < 35.0:
+                base_score = 35.0
+                policy_floor_applied = "RULE_ESCALATION_REVIEW_FLOOR (score >= 35)"
+
+        final_score = min(max(round(base_score, 1), 0.0), 100.0)
+
+        breakdown = {
+            "signal_score": round(signal_score, 1),
+            "signal_weight": SIGNAL_COMPONENT_WEIGHT,
+            "weighted_signal_contribution": round(weighted_signal, 1),
+            "ml_score": round(ml_score, 1),
+            "ml_weight": ML_COMPONENT_WEIGHT,
+            "weighted_ml_contribution": round(weighted_ml, 1),
+            "triggered_rule_count": len(core_triggered),
+            "rule_boost": rule_boost,
+            "policy_floor_applied": policy_floor_applied,
+            "final_score": final_score,
+        }
+        return final_score, breakdown
 
 
 def get_risk_level_and_decision(risk_score: float) -> Tuple[str, str, float]:
     """
     Maps 0-100 score to Risk Level, Decision, and System Confidence.
+    Thresholds:
+      80.0 - 100.0 -> CRITICAL / BLOCK
+      60.0 - 79.9  -> HIGH     / REVIEW
+      35.0 - 59.9  -> MEDIUM   / REVIEW
+       0.0 - 34.9  -> LOW      / APPROVE
     """
     if risk_score >= 80.0:
         level = "CRITICAL"
